@@ -5,6 +5,7 @@ import '../models.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'payslips_screen.dart';
 import 'setup_screens.dart';
 
 class PeopleScreen extends StatefulWidget {
@@ -206,6 +207,11 @@ class EmployeeDetail extends StatelessWidget {
           Figure(label: 'Hadir ${monthsMs[store.now.month - 1].substring(0, 3)}', value: '${att.length} hari'),
           Figure(label: 'Lewat', value: '${att.where(store.isLate).length}', note: 'bulan ini'),
         ]),
+        OutlinedButton.icon(
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PayslipsScreen(empId: e.id))),
+          icon: const Icon(Icons.receipt_long_outlined, size: 18),
+          label: const Text('Slip gaji, Borang EA & surat pengesahan'),
+        ),
         if (store.belowStatutoryLeave().contains(e))
           Card(
             color: statusColors(context, 'warn').bg,

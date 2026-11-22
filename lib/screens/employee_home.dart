@@ -49,6 +49,22 @@ class EmployeeHome extends StatelessWidget {
         actions: const [ThemeToggleButton(), SizedBox(width: 8)],
       ),
       body: PageList(children: [
+        if (store.unseenPayslip(me.id) case final String month)
+          Card(
+            color: cs.primaryContainer,
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              leading: Icon(Icons.receipt_long, color: cs.onPrimaryContainer),
+              title: Text('Slip gaji ${monthLabel(month)} sudah sedia',
+                  style: TextStyle(fontWeight: FontWeight.w700, color: cs.onPrimaryContainer)),
+              subtitle: Text('Tekan untuk lihat dan muat turun', style: TextStyle(color: cs.onPrimaryContainer)),
+              trailing: Icon(Icons.chevron_right, color: cs.onPrimaryContainer),
+              onTap: () {
+                final slip = store.payslipsOf(me.id).first;
+                Navigator.of(context).push(MaterialPageRoute(builder: (_) => PayslipDetail(month: slip.$1, line: slip.$2)));
+              },
+            ),
+          ),
         const PunchCard(),
         Row(children: [
           Expanded(

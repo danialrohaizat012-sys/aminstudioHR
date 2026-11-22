@@ -32,7 +32,11 @@ Data disimpan dalam peranti (`shared_preferences`). "Set semula data demo" di sk
 - OT tidak dikenakan KWSP; bonus tidak dikenakan PERKESO/SIP.
 - Draf boleh dilaras, kemudian dimuktamadkan untuk keluarkan slip kepada pekerja.
 - **Slip gaji A4 profesional** (untuk permohonan pinjaman): logo, No. SSM, alamat, No. majikan KWSP/PERKESO/LHDN; No. KP, No. pekerja, No. KWSP/PERKESO/cukai; pendapatan dan potongan bersebelahan; gaji bersih dalam angka dan perkataan; caruman majikan; jumlah terkumpul tahun ini; kod pengesahan.
-- PDF lain: ringkasan gaji + senarai bayaran bank + caruman, ringkasan tahunan untuk Borang EA.
+- Slip juga ada: baki cuti tahunan/sakit, OT ikut kadar (1.5x/2x/3x), kadar ORP sehari/sejam, kod QR ringkasan, cop & tandatangan (pilihan), versi Bahasa Inggeris, dan PDF dikunci dengan 6 digit akhir No. KP (RC4 128-bit, dibuka oleh semua pembaca PDF).
+- Fon Inter (SIL OFL) dibenamkan supaya semua nama dicetak dengan betul.
+- **Dokumen pinjaman bank:** slip 3 atau 6 bulan dalam satu PDF, Borang EA (C.P.8A) setiap pekerja, dan surat pengesahan jawatan & pendapatan (dikeluarkan pengurus, dengan cop dan tandatangan).
+- Pekerja dimaklumkan dalam app bila slip baharu sedia; pengurus boleh hantar notis melalui WhatsApp atau emel.
+- PDF lain: ringkasan gaji + senarai bayaran bank + caruman, ringkasan tahunan.
 
 ## Keselamatan
 

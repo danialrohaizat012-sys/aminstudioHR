@@ -139,3 +139,41 @@ String ringgitInWords(double amount) {
   final words = 'Ringgit Malaysia ${malayNumber(r)}${c > 0 ? ' dan Sen ${malayNumber(c)}' : ''} Sahaja';
   return amount < 0 ? 'Tolak $words' : words;
 }
+
+const _ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve',
+  'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+const _tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+
+String _en1000(int n) {
+  final out = <String>[];
+  if (n >= 100) out.add('${_ones[n ~/ 100]} Hundred');
+  final r = n % 100;
+  if (r >= 20) {
+    out.add(r % 10 == 0 ? _tens[r ~/ 10] : '${_tens[r ~/ 10]}-${_ones[r % 10]}');
+  } else if (r > 0) {
+    out.add(_ones[r]);
+  }
+  return out.join(' ');
+}
+
+/// A whole number in English words: 2345 -> "Two Thousand Three Hundred Forty-Five".
+String englishNumber(int n) {
+  if (n == 0) return 'Zero';
+  final parts = <String>[];
+  for (final (size, name) in const [(1000000000, 'Billion'), (1000000, 'Million'), (1000, 'Thousand')]) {
+    if (n >= size) {
+      parts.add('${_en1000(n ~/ size)} $name');
+      n %= size;
+    }
+  }
+  if (n > 0) parts.add(_en1000(n));
+  return parts.join(' ');
+}
+
+/// "Ringgit Malaysia Two Thousand Five Hundred and Cents Fifty Only".
+String ringgitInEnglish(double amount) {
+  final sen = (amount.abs() * 100).round();
+  final r = sen ~/ 100, c = sen % 100;
+  final words = 'Ringgit Malaysia ${englishNumber(r)}${c > 0 ? ' and Cents ${englishNumber(c)}' : ''} Only';
+  return amount < 0 ? 'Minus $words' : words;
+}

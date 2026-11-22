@@ -4,6 +4,7 @@ import '../format.dart';
 import '../services/pdf_reports.dart';
 import '../store.dart';
 import '../widgets/common.dart';
+import 'loan_documents.dart';
 
 /// Totals per employee for a year of finalised payroll, to fill Borang EA.
 class YearSummaryScreen extends StatefulWidget {
@@ -34,7 +35,7 @@ class _YearSummaryScreenState extends State<YearSummaryScreen> {
                   await yearPdf(store.settings.name, year, [
                     for (final r in rows)
                       (name: r.name, ic: r.ic, gross: r.gross, epf: r.epf, socso: r.socso, eis: r.eis, pcb: r.pcb, months: r.months)
-                  ]),
+                  ], kit: await loadPdfKit(store.settings)),
                   'saraan-$year.pdf'),
         ),
       ]),
@@ -72,12 +73,21 @@ class _YearSummaryScreenState extends State<YearSummaryScreen> {
                     '${rows[i].months} bulan · KWSP ${rm(rows[i].epf)} · PERKESO ${rm(rows[i].socso)} · SIP ${rm(rows[i].eis)} · PCB ${rm(rows[i].pcb)}',
                     style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant),
                   ),
-                  trailing: Text(rm(rows[i].gross), style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Text(rm(rows[i].gross), style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                    if (rows[i].emp != null)
+                      IconButton(
+                        tooltip: 'Borang EA',
+                        icon: const Icon(Icons.description_outlined, size: 20),
+                        onPressed: () => downloadEa(context, rows[i].emp!.id, year),
+                      ),
+                  ]),
                 ),
               ],
             ]),
           ),
-        Text('Hanya bulan yang dimuktamadkan dikira. Gunakan angka ini untuk mengisi Borang EA (sebelum 28 Februari) dan Borang E.',
+        Text('Hanya bulan yang dimuktamadkan dikira. Tekan ikon dokumen untuk jana Borang EA setiap pekerja (beri sebelum 28 Februari). '
+            'Jumlah ini juga untuk Borang E majikan (sebelum 31 Mac).',
             style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
       ]),
     );

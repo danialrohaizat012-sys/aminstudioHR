@@ -5,6 +5,7 @@ import '../store.dart';
 import '../theme.dart';
 import '../services/pdf_reports.dart';
 import '../widgets/common.dart';
+import 'loan_documents.dart';
 import 'year_summary_screen.dart';
 import 'payslips_screen.dart';
 
@@ -39,7 +40,9 @@ class _PayrollScreenState extends State<PayrollScreen> {
           onPressed: lines.isEmpty
               ? null
               : () async => sharePdf(
-                  await payrollPdf(store.settings.name, month, lines, finalised: run != null), 'gaji-$month.pdf'),
+                  await payrollPdf(store.settings.name, month, lines,
+                      finalised: run != null, kit: await loadPdfKit(store.settings)),
+                  'gaji-$month.pdf'),
         ),
       ]),
       body: PageList(children: [
@@ -92,7 +95,15 @@ class _PayrollScreenState extends State<PayrollScreen> {
                         '${lines[i].claims > 0 ? ' · tuntutan ${rm(lines[i].claims)}' : ''}',
                         style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant),
                       ),
-                      trailing: Text(rm(lines[i].net), style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Text(rm(lines[i].net), style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                        if (run != null && store.employeeById(lines[i].empId) != null)
+                          IconButton(
+                            tooltip: 'Beritahu pekerja (WhatsApp / emel)',
+                            icon: const Icon(Icons.send_outlined, size: 20),
+                            onPressed: () => sendPayslipNotice(context, store.employeeById(lines[i].empId)!, month),
+                          ),
+                      ]),
                       onTap: () => Navigator.of(context).push(MaterialPageRoute(
                           builder: (_) => PayslipDetail(month: month, line: lines[i], draft: run == null))),
                     ),

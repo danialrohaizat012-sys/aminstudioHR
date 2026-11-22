@@ -16,4 +16,12 @@ void main() {
     expect(ringgitInWords(2500), 'Ringgit Malaysia Dua Ribu Lima Ratus Sahaja');
     expect(ringgitInWords(0.05), 'Ringgit Malaysia Kosong dan Sen Lima Sahaja');
   });
+
+  test('ringgit in English words', () {
+    expect(englishNumber(15), 'Fifteen');
+    expect(englishNumber(45), 'Forty-Five');
+    expect(englishNumber(2345), 'Two Thousand Three Hundred Forty-Five');
+    expect(englishNumber(1000000), 'One Million');
+    expect(ringgitInEnglish(4268.20), 'Ringgit Malaysia Four Thousand Two Hundred Sixty-Eight and Cents Twenty Only');
+  });
 }

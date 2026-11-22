@@ -1,27 +1,28 @@
-import 'dart:typed_data';
-
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 
 import '../format.dart';
 import '../models.dart';
 import '../store.dart';
-import '../services/pdf_reports.dart';
 import '../widgets/common.dart';
+import 'loan_documents.dart';
 
 class PayslipsScreen extends StatelessWidget {
-  const PayslipsScreen({super.key});
+  const PayslipsScreen({super.key, this.empId});
+
+  /// Whose payslips; defaults to the signed-in user.
+  final String? empId;
 
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
-    final slips = store.payslipsOf(store.me!.id);
+    final who = empId ?? store.me!.id;
+    final slips = store.payslipsOf(who);
     final t = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
     final ytd = slips.where((s) => s.$1.startsWith('${store.now.year}'));
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Slip gaji')),
+      appBar: AppBar(title: Text(empId == null ? 'Slip gaji' : 'Slip gaji ${store.employeeById(who)?.firstName ?? ''}')),
       body: PageList(children: [
         if (slips.isEmpty)
           const Card(
@@ -59,6 +60,7 @@ class PayslipsScreen extends StatelessWidget {
             ]),
           ),
         ],
+        LoanDocumentsCard(empId: who),
       ]),
     );
   }
@@ -77,6 +79,9 @@ class PayslipDetail extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     // A draft is recomputed on every build so adjustments show immediately.
     final emp = store.employeeById(line.empId);
+    if (!draft && store.me?.id == line.empId && !store.payslipsSeen.contains('${line.empId}_$month')) {
+      Future.microtask(() => store.markPayslipSeen(line.empId, month));
+    }
     final l = draft && emp != null ? store.computeLine(emp, month) : line;
 
     Widget row(String k, double v, {bool bold = false, bool negative = false}) => Padding(
@@ -207,30 +212,8 @@ class PayslipDetail extends StatelessWidget {
 }
 
 /// Builds the official A4 payslip and shares / downloads it.
-Future<void> downloadPayslip(BuildContext context, String month, PayLine l, {bool draft = false}) async {
-  final store = StoreScope.of(context);
-  final messenger = ScaffoldMessenger.of(context);
-  Uint8List? logo;
-  try {
-    logo = (await rootBundle.load('assets/brand/logo_mark.png')).buffer.asUint8List();
-  } catch (_) {}
-  final bytes = await payslipPdf(PayslipDoc(
-    company: store.settings,
-    month: month,
-    line: l,
-    ytd: store.yearToDate(l.empId, month, current: l),
-    payDate: store.payDateFor(month),
-    generatedAt: store.now,
-    logo: logo,
-    draft: draft,
-  ));
-  final name = l.name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-');
-  try {
-    await sharePdf(bytes, 'slip-gaji-$name-$month.pdf');
-  } catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text('PDF tidak dapat dibuka: $e')));
-  }
-}
+Future<void> downloadPayslip(BuildContext context, String month, PayLine l, {bool draft = false}) =>
+    downloadPayslips(context, [(month, l)], draft: draft);
 
 /// Manager enters one-off pay items for one employee in a draft month.
 Future<void> showAdjustmentForm(BuildContext context, String month, Employee e) {

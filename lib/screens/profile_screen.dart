@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../format.dart';
@@ -171,6 +174,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final TextEditingController name;
   late final Map<String, TextEditingController> co;
   late int payDay;
+  String? stamp, signature;
+  late bool stampOnPayslip, protectPayslips;
   late TimeOfDay start, end;
   late Set<int> weekend;
   bool _ready = false;
@@ -194,6 +199,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
       'taxNo': TextEditingController(text: s.taxNo),
     };
     payDay = s.payDay;
+    stamp = s.stamp;
+    signature = s.signature;
+    stampOnPayslip = s.stampOnPayslip;
+    protectPayslips = s.protectPayslips;
+    co['signatoryName'] = TextEditingController(text: s.signatoryName);
+    co['signatoryTitle'] = TextEditingController(text: s.signatoryTitle);
     final p = s.startTime.split(':');
     start = TimeOfDay(hour: int.parse(p[0]), minute: int.parse(p[1]));
     final q = s.endTime.split(':');
@@ -247,6 +258,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
             for (var d = 1; d <= 7; d++) DropdownMenuItem(value: d, child: Text('$d haribulan bulan berikutnya')),
           ],
           onChanged: (v) => setState(() => payDay = v ?? 0),
+        ),
+        heading('Cop & tandatangan'),
+        Text('Dicetak pada surat pengesahan majikan dan Borang EA. Guna gambar PNG berlatar telus atau JPG berlatar putih (maks. 300 KB).',
+            style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+        Row(children: [
+          Expanded(child: _ImageSlot(label: 'Cop syarikat', value: stamp, onChanged: (v) => setState(() => stamp = v))),
+          const SizedBox(width: 12),
+          Expanded(child: _ImageSlot(label: 'Tandatangan', value: signature, onChanged: (v) => setState(() => signature = v))),
+        ]),
+        TextField(controller: co['signatoryName'], decoration: const InputDecoration(labelText: 'Nama penandatangan')),
+        TextField(controller: co['signatoryTitle'], decoration: const InputDecoration(labelText: 'Jawatan penandatangan', hintText: 'Contoh: Pemilik / Pengurus')),
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: Column(children: [
+            SwitchListTile(
+              value: stampOnPayslip,
+              onChanged: (v) => setState(() => stampOnPayslip = v),
+              title: const Text('Cop & tandatangan pada slip gaji'),
+              subtitle: const Text('Sesetengah bank lebih yakin dengan slip yang dicop'),
+            ),
+            const Divider(),
+            SwitchListTile(
+              value: protectPayslips,
+              onChanged: (v) => setState(() => protectPayslips = v),
+              title: const Text('Kunci PDF slip gaji'),
+              subtitle: const Text('Kata laluan: 6 digit terakhir No. KP pekerja (PDPA)'),
+            ),
+          ]),
         ),
         heading('Waktu kerja'),
         Card(
@@ -346,6 +385,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ..socsoNo = co['socsoNo']!.text.trim()
               ..taxNo = co['taxNo']!.text.trim()
               ..payDay = payDay
+              ..stamp = stamp
+              ..signature = signature
+              ..signatoryName = co['signatoryName']!.text.trim()
+              ..signatoryTitle = co['signatoryTitle']!.text.trim()
+              ..stampOnPayslip = stampOnPayslip
+              ..protectPayslips = protectPayslips
               ..startTime = '${two(start.hour)}:${two(start.minute)}'
               ..endTime = '${two(end.hour)}:${two(end.minute)}'
               ..weekendDays = (weekend.toList()..sort());
@@ -429,6 +474,57 @@ class _Holidays extends StatelessWidget {
           ),
         ),
       ]),
+    );
+  }
+}
+
+/// Picks a small PNG/JPEG and keeps it as base64.
+class _ImageSlot extends StatelessWidget {
+  const _ImageSlot({required this.label, required this.value, required this.onChanged});
+  final String label;
+  final String? value;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final cs = Theme.of(context).colorScheme;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () async {
+          final messenger = ScaffoldMessenger.of(context);
+          final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['png', 'jpg', 'jpeg']);
+          if (files.isEmpty) return;
+          final bytes = await files.single.readAsBytes();
+          if (bytes.length > 300 * 1024) {
+            messenger.showSnackBar(const SnackBar(content: Text('Gambar terlalu besar. Maksimum 300 KB.')));
+            return;
+          }
+          onChanged(base64Encode(bytes));
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(children: [
+            SizedBox(
+              height: 72,
+              child: value == null
+                  ? Icon(Icons.add_photo_alternate_outlined, size: 32, color: cs.onSurfaceVariant)
+                  : Container(
+                      color: Colors.white,
+                      padding: const EdgeInsets.all(4),
+                      child: Image.memory(base64Decode(value!), fit: BoxFit.contain),
+                    ),
+            ),
+            const SizedBox(height: 6),
+            Text(label, style: t.labelMedium),
+            if (value != null)
+              TextButton(onPressed: () => onChanged(null), child: const Text('Buang'))
+            else
+              Text('Tekan untuk pilih', style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+          ]),
+        ),
+      ),
     );
   }
 }

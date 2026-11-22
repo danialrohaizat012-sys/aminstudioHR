@@ -487,7 +487,22 @@ class PayLine {
     this.joinDate = '',
     this.unpaidDays = 0,
     this.otHours = 0,
+    this.annualEnt = 0,
+    this.annualUsed = 0,
+    this.sickEnt = 0,
+    this.sickUsed = 0,
+    this.otItems = const [],
   });
+
+  /// Leave entitlement and days taken this year up to the end of the month.
+  final double annualEnt, annualUsed, sickEnt, sickUsed;
+
+  /// Overtime by rate: (rate, hours, amount).
+  final List<(double, double, double)> otItems;
+
+  /// Ordinary rate of pay (Employment Act): monthly basic / 26, and / 8.
+  double get orpDaily => basic / 26;
+  double get orpHourly => basic / 26 / 8;
 
   final String empId, name, position, ic, bank, bankAcc;
   final double skbbkEe; // PERKESO LINDUNG 24 Jam, employee only
@@ -546,6 +561,11 @@ class PayLine {
         'joinDate': joinDate,
         'unpaidDays': unpaidDays,
         'otHours': otHours,
+        'annualEnt': annualEnt,
+        'annualUsed': annualUsed,
+        'sickEnt': sickEnt,
+        'sickUsed': sickUsed,
+        'otItems': [for (final (r, h, a) in otItems) {'rate': r, 'hours': h, 'amount': a}],
       };
 
   factory PayLine.fromJson(Map<String, dynamic> j) {
@@ -588,6 +608,14 @@ class PayLine {
       joinDate: j['joinDate'] ?? '',
       unpaidDays: d('unpaidDays'),
       otHours: d('otHours'),
+      annualEnt: d('annualEnt'),
+      annualUsed: d('annualUsed'),
+      sickEnt: d('sickEnt'),
+      sickUsed: d('sickUsed'),
+      otItems: [
+        for (final x in (j['otItems'] as List? ?? const []))
+          ((x['rate'] as num).toDouble(), (x['hours'] as num).toDouble(), (x['amount'] as num).toDouble()),
+      ],
     );
   }
 }
@@ -641,6 +669,12 @@ class CompanySettings {
     this.socsoNo = '',
     this.taxNo = '',
     this.payDay = 0,
+    this.stamp,
+    this.signature,
+    this.signatoryName = '',
+    this.signatoryTitle = '',
+    this.stampOnPayslip = false,
+    this.protectPayslips = true,
   })  : shifts = shifts ?? [],
         jobTypes = jobTypes ?? defaultJobTypes(),
         holidays = holidays ?? [],
@@ -651,6 +685,10 @@ class CompanySettings {
   // Printed on payslips: SSM registration, address and employer numbers.
   String regNo, address, phone, email, epfNo, socsoNo, taxNo;
   int payDay; // day of the month salary is paid; 0 = last day of the month
+  String? stamp, signature; // company stamp and signatory's signature, base64 PNG/JPEG
+  String signatoryName, signatoryTitle; // who signs letters and payslips
+  bool stampOnPayslip; // print stamp + signature on payslips too (letters always)
+  bool protectPayslips; // payslip PDFs open with the last 6 digits of the IC
   String startTime; // HH:mm, punch after this is late
   String endTime; // HH:mm, punch out before this is an early leave
   List<int> weekendDays; // DateTime.monday (1) .. DateTime.sunday (7); the shop closes on Friday
@@ -697,6 +735,12 @@ class CompanySettings {
         'socsoNo': socsoNo,
         'taxNo': taxNo,
         'payDay': payDay,
+        'stamp': stamp,
+        'signature': signature,
+        'signatoryName': signatoryName,
+        'signatoryTitle': signatoryTitle,
+        'stampOnPayslip': stampOnPayslip,
+        'protectPayslips': protectPayslips,
       };
 
   factory CompanySettings.fromJson(Map<String, dynamic> j) => CompanySettings(
@@ -730,6 +774,12 @@ class CompanySettings {
         socsoNo: j['socsoNo'] ?? '',
         taxNo: j['taxNo'] ?? '',
         payDay: j['payDay'] ?? 0,
+        stamp: j['stamp'],
+        signature: j['signature'],
+        signatoryName: j['signatoryName'] ?? '',
+        signatoryTitle: j['signatoryTitle'] ?? '',
+        stampOnPayslip: j['stampOnPayslip'] ?? false,
+        protectPayslips: j['protectPayslips'] ?? true,
       );
 }
 

@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'format.dart';
 import 'models.dart';
 import 'payroll.dart';
+import 'services/pdf_documents.dart' show EaData;
 
 /// Single source of truth for the app. Screens read from it and call its
 /// methods; it notifies listeners and persists to the device.
@@ -156,6 +157,12 @@ class HrStore extends ChangeNotifier {
   Future<void> signInForTest(String empId) async {
     currentUserId = empId;
     notifyListeners();
+  }
+
+  /// Records a manager action in the audit log.
+  Future<void> logAction(String action, [String detail = '']) async {
+    _log(action, detail);
+    await _commit();
   }
 
   void _log(String action, [String detail = '']) {
@@ -628,6 +635,99 @@ class HrStore extends ChangeNotifier {
     }).toList();
   }
 
+  /// Leave days of [type] approved in [month]'s year with a start date up
+  /// to the end of [month].
+  double _leaveUsedTo(String empId, String type, String month) {
+    final year = month.substring(0, 4);
+    final end = ymd(DateTime(int.parse(year), int.parse(month.substring(5)) + 1, 0));
+    return requests
+        .where((r) =>
+            r.kind == ReqKind.leave &&
+            r.empId == empId &&
+            r.leaveType == type &&
+            r.status == ReqStatus.approved &&
+            (r.from ?? '').startsWith(year) &&
+            r.from!.compareTo(end) <= 0)
+        .fold(0.0, (s, r) => s + r.days);
+  }
+
+  /// Approved overtime in [month] grouped by rate: (rate, hours, amount).
+  List<(double, double, double)> _otItems(Employee e, String month) {
+    final by = <double, (double, double)>{};
+    for (final r in requests.where((r) =>
+        r.kind == ReqKind.overtime &&
+        r.empId == e.id &&
+        r.status == ReqStatus.approved &&
+        (r.date ?? '').startsWith(month))) {
+      final cur = by[r.rate] ?? (0.0, 0.0);
+      by[r.rate] = (cur.$1 + r.hours, cur.$2 + overtimePay(r));
+    }
+    final keys = by.keys.toList()..sort();
+    return [for (final k in keys) (k, by[k]!.$1, round2(by[k]!.$2))];
+  }
+
+  /// Borang EA figures from finalised months of [year] plus any opening
+  /// balance recorded for that year. Null when there is nothing to report.
+  EaData? eaData(String empId, int year) {
+    final e = employeeById(empId);
+    if (e == null) return null;
+    var salary = 0.0, cb = 0.0, allow = 0.0, pcb = 0.0, zakat = 0.0, epf = 0.0, socso = 0.0, skbbk = 0.0, eis = 0.0;
+    var months = 0;
+    for (final run in payruns.where((r) => r.month.startsWith('$year-'))) {
+      for (final l in run.lines.where((l) => l.empId == empId)) {
+        months++;
+        salary += l.basic - l.unpaidLeave + l.overtime;
+        cb += l.commission + l.jobCommission + l.bonus;
+        allow += l.allowance + l.extraAllowance;
+        pcb += l.pcb;
+        zakat += l.zakat;
+        epf += l.epfEe;
+        socso += l.socsoEe;
+        skbbk += l.skbbkEe;
+        eis += l.eisEe;
+      }
+    }
+    final opening = e.openingYear == year ? e.openingGross : 0.0;
+    if (months == 0 && opening == 0) return null;
+    return EaData(
+      year: year,
+      employee: e,
+      salary: round2(salary + opening),
+      commissionBonus: round2(cb),
+      allowances: round2(allow),
+      pcb: round2(pcb + (e.openingYear == year ? e.openingPcb : 0)),
+      zakat: round2(zakat + (e.openingYear == year ? e.openingZakat : 0)),
+      epf: round2(epf + (e.openingYear == year ? e.openingEpf : 0)),
+      socso: round2(socso),
+      skbbk: round2(skbbk),
+      eis: round2(eis),
+      openingIncluded: opening,
+    );
+  }
+
+  /// Average gross pay over the last [n] finalised payslips, and how many
+  /// payslips that average covers.
+  ({double average, int months}) averageGross(String empId, {int n = 3}) {
+    final slips = payslipsOf(empId).take(n).toList();
+    if (slips.isEmpty) return (average: 0, months: 0);
+    return (average: round2(slips.fold(0.0, (s, x) => s + x.$2.gross) / slips.length), months: slips.length);
+  }
+
+  /// Payslips each employee has opened, as 'empId_yyyy-mm'.
+  Set<String> payslipsSeen = {};
+
+  /// The newest finalised payslip [empId] has not opened yet.
+  String? unseenPayslip(String empId) {
+    final slips = payslipsOf(empId);
+    if (slips.isEmpty) return null;
+    final month = slips.first.$1;
+    return payslipsSeen.contains('${empId}_$month') ? null : month;
+  }
+
+  Future<void> markPayslipSeen(String empId, String month) async {
+    if (payslipsSeen.add('${empId}_$month')) await _commit();
+  }
+
   /// Salary payment date for [month]: the set day of the following month
   /// (the Employment Act allows up to the 7th), or the month's last day.
   DateTime payDateFor(String month) {
@@ -736,6 +836,11 @@ class HrStore extends ChangeNotifier {
       joinDate: ymd(e.joinDate),
       unpaidDays: unpaidDays,
       otHours: otHours,
+      annualEnt: e.leaveAnnual.toDouble(),
+      annualUsed: _leaveUsedTo(e.id, 'Cuti Tahunan', month),
+      sickEnt: e.leaveMedical.toDouble(),
+      sickUsed: _leaveUsedTo(e.id, 'Cuti Sakit', month),
+      otItems: _otItems(e, month),
       jobCount: jobsIn(month, empId: e.id).length,
     );
   }
@@ -1298,6 +1403,7 @@ class HrStore extends ChangeNotifier {
         'seenUpTo': seenUpTo,
         'themeChoice': themeChoice,
         'toursSeen': toursSeen.toList(),
+        'payslipsSeen': payslipsSeen.toList(),
         'roster': roster,
         'jobs': jobs.map((j) => j.toJson()).toList(),
         'adjustments': adjustments.map((k, v) => MapEntry(k, v.toJson())),
@@ -1321,6 +1427,7 @@ class HrStore extends ChangeNotifier {
     seenUpTo = Map<String, String>.from(j['seenUpTo'] ?? {});
     themeChoice = j['themeChoice'] ?? 'system';
     toursSeen = {...(j['toursSeen'] as List? ?? []).cast<String>()};
+    payslipsSeen = {...(j['payslipsSeen'] as List? ?? []).cast<String>()};
     roster = Map<String, String>.from(j['roster'] ?? {});
     jobs = list('jobs').map(Job.fromJson).toList();
     adjustments = (j['adjustments'] as Map? ?? {})
