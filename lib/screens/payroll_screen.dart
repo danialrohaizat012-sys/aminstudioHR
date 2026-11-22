@@ -22,7 +22,8 @@ class _PayrollScreenState extends State<PayrollScreen> {
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     final run = store.payrun(month);
-    final lines = run?.lines ?? store.draftLines(month);
+    final allLines = run?.lines ?? store.draftLines(month);
+    final lines = allLines.where((l) => store.inFilter(l.empId)).toList();
     double sum(double Function(dynamic) f) => lines.fold(0.0, (s, l) => s + f(l));
     final t = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
@@ -46,6 +47,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
         ),
       ]),
       body: PageList(children: [
+        const BranchFilterBar(),
         Row(children: [
           IconButton(onPressed: () => setState(() => month = addMonths(month, -1)), icon: const Icon(Icons.chevron_left)),
           Expanded(
@@ -78,6 +80,29 @@ class _PayrollScreenState extends State<PayrollScreen> {
           Figure(label: 'KWSP majikan', value: rm(sum((l) => l.epfEr))),
           Figure(label: 'PCB dipotong', value: rm(sum((l) => l.pcb))),
         ]),
+        if (store.settings.multiBranch && store.branchFilter == null && allLines.isNotEmpty)
+          Section(
+            title: 'Kos gaji ikut cawangan',
+            child: Column(children: [
+              for (final b in store.settings.branches)
+                Builder(builder: (context) {
+                  final ls = allLines.where((l) {
+                    final e = store.employeeById(l.empId);
+                    return e != null && store.branchOf(e).id == b.id;
+                  }).toList();
+                  final cost = ls.fold(0.0, (t, l) => t + l.employerCost);
+                  return ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.storefront_outlined),
+                    title: Text(b.name),
+                    subtitle: Text('${ls.length} pekerja · bersih ${rm(ls.fold(0.0, (t, l) => t + l.net))}'),
+                    trailing: Text(rm(cost), style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                    onTap: () => store.setBranchFilter(b.id),
+                  );
+                }),
+              Text('Kos majikan = gaji kasar + caruman majikan + tuntutan.', style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+            ]),
+          ),
         Card(
           clipBehavior: Clip.antiAlias,
           child: lines.isEmpty
@@ -113,9 +138,13 @@ class _PayrollScreenState extends State<PayrollScreen> {
         if (run == null)
           FilledButton.icon(
             style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
-            onPressed: lines.isEmpty ? null : () => _confirm(context, lines.length, sum((l) => l.net)),
+            onPressed: allLines.isEmpty
+                ? null
+                : () => _confirm(context, allLines.length, allLines.fold(0.0, (t, l) => t + l.net)),
             icon: const Icon(Icons.check),
-            label: const Text('Muktamadkan dan keluarkan slip'),
+            label: Text(store.settings.multiBranch && store.branchFilter != null
+                ? 'Muktamadkan semua cawangan (${allLines.length} pekerja)'
+                : 'Muktamadkan dan keluarkan slip'),
           )
         else
           OutlinedButton(

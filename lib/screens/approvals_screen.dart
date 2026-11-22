@@ -19,7 +19,7 @@ class ApprovalsScreen extends StatelessWidget {
           title: const Text('Kelulusan'),
           bottom: TabBar(
             tabs: [
-              for (final k in ReqKind.values) Tab(text: '${k.label} (${store.pending(k).length})'),
+              for (final k in ReqKind.values) Tab(text: '${k.label} (${store.pending(k).where((r) => store.inFilter(r.empId)).length})'),
             ],
           ),
         ),
@@ -38,7 +38,7 @@ class _Inbox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
-    final list = store.pending(kind);
+    final list = store.pending(kind).where((r) => store.inFilter(r.empId)).toList();
     final t = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
     if (list.isEmpty) {
@@ -54,6 +54,7 @@ class _Inbox extends StatelessWidget {
         ? list.where((r) => r.amount <= smallClaim && r.empId != store.me?.id).toList()
         : <HrRequest>[];
     return PageList(children: [
+      const BranchFilterBar(),
       Text('Leret ke kanan untuk lulus, ke kiri untuk tolak.',
           style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
       if (small.length > 1)

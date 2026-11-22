@@ -76,7 +76,7 @@ class _PunchScreenState extends State<PunchScreen> {
     final now = store.now;
     final distance =
         fix?.ok == true ? store.distanceToOffice(fix!.lat, fix!.lng) : null;
-    final needsReason = !locating && store.outsideArea(distance);
+    final needsReason = !locating && fix?.ok == true && store.outsideAt(fix!.lat, fix!.lng);
     final hasLocation = fix?.ok == true && !fix!.mocked;
     final ready = !locating &&
         !saving &&
@@ -271,6 +271,9 @@ class _LocationCard extends StatelessWidget {
     final s = store.settings;
     final t = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
+    final nearest = fix?.ok == true ? store.nearestBranch(fix!.lat, fix!.lng) : null;
+    final radius = nearest?.branch.radiusM ?? s.radiusM;
+    final place = s.multiBranch && nearest != null ? nearest.branch.name : 'kedai';
 
     late final String title, detail, tone;
     late final IconData icon;
@@ -295,16 +298,16 @@ class _LocationCard extends StatelessWidget {
           'Ketepatan ±${fix!.accuracy?.round() ?? '?'} m. HR belum tetapkan lokasi kedai.';
       tone = 'mute';
       icon = Icons.location_on_outlined;
-    } else if (distance! <= s.radiusM) {
-      title = 'Dalam kawasan kedai';
+    } else if (distance! <= radius) {
+      title = s.multiBranch ? 'Dalam kawasan $place' : 'Dalam kawasan kedai';
       detail =
-          '${fmtDistance(distance!)} dari kedai · ketepatan ±${fix!.accuracy?.round() ?? '?'} m';
+          '${fmtDistance(distance!)} dari $place · ketepatan ±${fix!.accuracy?.round() ?? '?'} m';
       tone = 'ok';
       icon = Icons.where_to_vote_outlined;
     } else {
       title = 'Luar kawasan kedai';
       detail =
-          '${fmtDistance(distance!)} dari kedai (had ${fmtDistance(s.radiusM)})';
+          '${fmtDistance(distance!)} dari $place (had ${fmtDistance(radius)})';
       tone = s.requireLocation ? 'warn' : 'mute';
       icon = Icons.wrong_location_outlined;
     }

@@ -26,24 +26,31 @@ class AdminHome extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     final today = ymd(store.now);
-    final staff = store.staff;
+    // Everything below follows the branch chosen in the filter bar.
+    final bf = store.branchFilter;
+    bool mine(String empId) {
+      final e = store.employeeById(empId);
+      return e == null || store.inBranch(e, bf);
+    }
+
+    final staff = store.staff.where((e) => store.inBranch(e, bf)).toList();
     final t = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
     final workday = store.isWorkday(store.now);
 
     final present = staff.where((e) => store.attendanceOn(e.id, today)?.clockIn != null).toList();
     final late = present.where((e) => store.isLate(store.attendanceOn(e.id, today)!)).length;
-    final leaveToday = store.onLeave(today);
+    final leaveToday = store.onLeave(today).where((r) => mine(r.empId)).toList();
     final leaveIds = leaveToday.map((r) => r.empId).toSet();
     final missing = workday
         ? staff.where((e) => !present.contains(e) && !leaveIds.contains(e.id)).toList()
         : <dynamic>[];
-    final pending = store.pending();
+    final pending = store.pending().where((r) => mine(r.empId)).toList();
     final month = ym(store.now);
     final run = store.payrun(month);
-    final lines = run?.lines ?? store.draftLines(month);
+    final lines = (run?.lines ?? store.draftLines(month)).where((l) => mine(l.empId)).toList();
     final net = lines.fold(0.0, (s, l) => s + l.net);
-    final reminders = store.reminders();
+    final reminders = store.reminders().where((r) => r.empId == null || mine(r.empId!)).toList();
     final lateBoard = [for (final e in staff) (e, store.monthSummary(e, month))]
         .where((r) => r.$2.late > 0)
         .toList()
@@ -54,7 +61,8 @@ class AdminHome extends StatelessWidget {
             r.kind == ReqKind.leave &&
             r.status == ReqStatus.approved &&
             r.from!.compareTo(today) > 0 &&
-            r.from!.compareTo(in14) <= 0)
+            r.from!.compareTo(in14) <= 0 &&
+            mine(r.empId))
         .toList()
       ..sort((a, b) => a.from!.compareTo(b.from!));
 
@@ -83,6 +91,7 @@ class AdminHome extends StatelessWidget {
       ),
       body: PageList(children: [
         if (store.me!.salary > 0) const PunchCard(),
+        const BranchFilterBar(),
         FigureStrip(items: [
           Figure(
             label: 'Hadir',
@@ -118,7 +127,7 @@ class AdminHome extends StatelessWidget {
           ),
         _Shortcuts(onAttendance: () => _openAttendance(context)),
         // Until the shop location is set, punch rules sit near the top.
-        if (!store.settings.hasOffice) _PunchRulesCard(),
+        if (!_allBranchesSet(store)) _PunchRulesCard(),
         Section(
           title: 'Menunggu kelulusan',
           action: pending.length > 3 ? TextAction('Semua (${pending.length})', onPressed: () => onGo(1)) : null,
@@ -235,7 +244,7 @@ class AdminHome extends StatelessWidget {
                 ),
             ]),
           ),
-        if (store.settings.hasOffice) _PunchRulesCard(),
+        if (_allBranchesSet(store)) _PunchRulesCard(),
         Section(
           title: 'Gaji ${monthLabel(month)}',
           action: Tag(run == null ? 'Draf' : 'Dimuktamadkan', tone: run == null ? 'warn' : 'ok'),
@@ -275,7 +284,8 @@ class _PunchRulesCard extends StatelessWidget {
           ]),
         );
     void open() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PunchSettingsScreen()));
-    if (s.hasOffice) {
+    final set = s.branches.where((b) => b.hasLocation).length;
+    if (set == s.branches.length) {
       // Once set up, a single line is enough; the details are one tap away.
       return Card(
         clipBehavior: Clip.antiAlias,
@@ -296,14 +306,17 @@ class _PunchRulesCard extends StatelessWidget {
       title: 'Tetapan punch',
       action: TextAction('Ubah', onPressed: open),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        row(Icons.storefront_outlined, 'Lokasi kedai', s.hasOffice ? 'Ditetapkan' : 'Belum ditetapkan',
-            tone: s.hasOffice ? 'ok' : 'warn'),
+        row(
+            Icons.storefront_outlined,
+            s.multiBranch ? 'Lokasi cawangan' : 'Lokasi kedai',
+            s.multiBranch ? '$set / ${s.branches.length} ditetapkan' : (set > 0 ? 'Ditetapkan' : 'Belum ditetapkan'),
+            tone: set == s.branches.length ? 'ok' : 'warn'),
         row(Icons.radar_outlined, 'Radius', fmtDistance(s.radiusM)),
         row(Icons.face_outlined, 'Selfie', s.requireSelfie ? 'Wajib' : 'Tidak wajib', tone: s.requireSelfie ? 'ok' : 'mute'),
         row(Icons.location_on_outlined, 'Lokasi telefon', 'Wajib', tone: 'ok'),
-        if (!s.hasOffice) ...[
+        if (set < s.branches.length) ...[
           const SizedBox(height: 8),
-          FilledButton.tonal(onPressed: open, child: const Text('Tetapkan lokasi kedai')),
+          FilledButton.tonal(onPressed: open, child: Text(s.multiBranch ? 'Tetapkan lokasi cawangan' : 'Tetapkan lokasi kedai')),
         ],
       ]),
     );
@@ -355,3 +368,5 @@ class _Shortcuts extends StatelessWidget {
     ]);
   }
 }
+
+bool _allBranchesSet(HrStore store) => store.settings.branches.every((b) => b.hasLocation);

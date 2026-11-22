@@ -9,7 +9,7 @@ import '../services/staff_import.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
-import 'punch_settings_screen.dart';
+import 'branches_screen.dart';
 
 /// Import staff by pasting cells from Excel / Google Sheets or choosing a
 /// CSV file. Rows are checked before anything is saved.
@@ -31,7 +31,11 @@ class _StaffImportScreenState extends State<StaffImportScreen> {
 
   void _parse() {
     final store = StoreScope.of(context);
-    setState(() => rows = parseStaff(text.text, existing: store.employees, today: store.now, newId: store.newId));
+    setState(() => rows = parseStaff(text.text,
+        existing: store.employees,
+        today: store.now,
+        newId: store.newId,
+        branches: {for (final b in store.settings.branches) b.name.toLowerCase(): b.id}));
   }
 
   Future<void> _pickFile() async {
@@ -275,18 +279,26 @@ class _SetupWizardScreenState extends State<SetupWizardScreen> {
                 ]),
               ),
               Step(
-                title: const Text('Lokasi kedai'),
+                title: const Text('Cawangan & lokasi kedai'),
                 isActive: step >= 1,
                 state: step > 1 ? StepState.complete : StepState.indexed,
                 content: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Text(s.hasOffice
-                      ? 'Ditetapkan: ${s.officeLat!.toStringAsFixed(5)}, ${s.officeLng!.toStringAsFixed(5)} · radius ${s.radiusM.round()} m'
-                      : 'Belum ditetapkan. Pekerja perlu punch dalam radius kedai.'),
+                  Text('Pekerja perlu punch dalam radius cawangan. Ada lebih dari satu kedai? Tambah cawangan.'),
+                  const SizedBox(height: 8),
+                  for (final b in s.branches)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Row(children: [
+                        Icon(b.hasLocation ? Icons.check_circle : Icons.radio_button_unchecked, size: 18),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text('${b.name}: ${b.hasLocation ? 'lokasi ditetapkan, radius ${b.radiusM.round()} m' : 'lokasi belum ditetapkan'}')),
+                      ]),
+                    ),
                   const SizedBox(height: 8),
                   OutlinedButton.icon(
-                    onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PunchSettingsScreen())),
+                    onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BranchesScreen())),
                     icon: const Icon(Icons.storefront_outlined, size: 18),
-                    label: Text(s.hasOffice ? 'Ubah lokasi dan radius' : 'Tetapkan lokasi kedai'),
+                    label: const Text('Urus cawangan dan lokasi'),
                   ),
                   const SizedBox(height: 6),
                   Text('Boleh dilangkau dan ditetapkan kemudian di dashboard.', style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),

@@ -26,6 +26,7 @@ const _columns = <String, List<String>>{
   'email': ['emel', 'email', 'e-mel'],
   'bank': ['bank', 'nama bank'],
   'bankAcc': ['no akaun', 'no. akaun', 'akaun', 'account', 'account no', 'akaun bank'],
+  'branch': ['cawangan', 'branch', 'outlet', 'kedai'],
 };
 
 /// Splits one CSV/TSV line, honouring quotes ("a, b").
@@ -80,7 +81,13 @@ double? _money(String s) {
 }
 
 /// Parses [text] into rows. [existing] is used to flag duplicates by name or IC.
-List<ImportRow> parseStaff(String text, {required List<Employee> existing, required DateTime today, required String Function() newId}) {
+/// [branches] maps a branch name (any case) to its id; the "Cawangan" column
+/// must match one of them.
+List<ImportRow> parseStaff(String text,
+    {required List<Employee> existing,
+    required DateTime today,
+    required String Function() newId,
+    Map<String, String> branches = const {}}) {
   final lines = text.replaceAll('﻿', '').split(RegExp(r'\r?\n')).where((l) => l.trim().isNotEmpty).toList();
   if (lines.isEmpty) return [];
   final sep = lines.first.contains('\t') ? '\t' : (lines.first.contains(';') && !lines.first.contains(',') ? ';' : ',');
@@ -108,6 +115,9 @@ List<ImportRow> parseStaff(String text, {required List<Employee> existing, requi
     final salary = _money(v('salary'));
     if (salary == null || salary <= 0) problems.add('Gaji tidak sah');
     final ic = v('ic');
+    final branchName = v('branch').trim().toLowerCase();
+    final branchId = branchName.isEmpty ? '' : branches[branchName];
+    if (branchId == null) problems.add('Cawangan "${v('branch')}" tiada (${branches.keys.join(', ')})');
     if (name.isNotEmpty && seenNames.contains(name.toLowerCase())) problems.add('Nama sudah wujud');
     if (ic.isNotEmpty && seenIc.contains(ic.replaceAll('-', ''))) problems.add('No. KP sudah wujud');
     Employee? e;
@@ -125,6 +135,7 @@ List<ImportRow> parseStaff(String text, {required List<Employee> existing, requi
         email: v('email'),
         bank: v('bank'),
         bankAcc: v('bankAcc'),
+        branchId: branchId ?? '',
       );
       final m = HrStore.statutoryLeave(e, today);
       e
@@ -142,4 +153,4 @@ List<ImportRow> parseStaff(String text, {required List<Employee> existing, requi
 }
 
 /// Header row to show people what to paste.
-const importTemplate = 'Nama\tJawatan\tJabatan\tTarikh mula\tGaji\tNo KP\tTelefon\tEmel\tBank\tNo akaun';
+const importTemplate = 'Nama\tJawatan\tJabatan\tCawangan\tTarikh mula\tGaji\tNo KP\tTelefon\tEmel\tBank\tNo akaun';

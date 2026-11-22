@@ -109,7 +109,7 @@ class PayslipDetail extends StatelessWidget {
               Text(store.settings.name, style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
               const SizedBox(height: 4),
               Text(l.name, style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-              Text([l.position, if (l.ic.isNotEmpty) 'KP ${l.ic}'].join(' · '),
+              Text([l.position, if (l.branch.isNotEmpty) l.branch, if (l.ic.isNotEmpty) 'KP ${l.ic}'].join(' · '),
                   style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
               if (l.bank.isNotEmpty)
                 Text('${l.bank} ${l.bankAcc}', style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),

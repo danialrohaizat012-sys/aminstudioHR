@@ -38,7 +38,7 @@ class _AttendanceAdminScreenState extends State<AttendanceAdminScreen> {
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     final date = ymd(day);
-    final staff = store.staff;
+    final staff = store.staffInFilter;
     final isToday = date == ymd(store.now);
     final t = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
@@ -81,6 +81,7 @@ class _AttendanceAdminScreenState extends State<AttendanceAdminScreen> {
         ),
       ]),
       body: PageList(children: [
+        const BranchFilterBar(),
         Row(children: [
           IconButton(
             onPressed: () => setState(() => day = day.subtract(const Duration(days: 1))),

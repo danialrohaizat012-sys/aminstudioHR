@@ -5,9 +5,13 @@ import '../store.dart';
 import '../widgets/common.dart';
 import 'punch_screen.dart';
 
-/// Manager's punch rules: shop location, allowed radius, area check, selfie.
+/// Manager's punch rules: each branch's location and radius, area check,
+/// selfie.
 class PunchSettingsScreen extends StatefulWidget {
-  const PunchSettingsScreen({super.key});
+  const PunchSettingsScreen({super.key, this.branchId});
+
+  /// Branch to edit first; defaults to the first branch without a location.
+  final String? branchId;
   @override
   State<PunchSettingsScreen> createState() => _PunchSettingsScreenState();
 }
@@ -20,6 +24,10 @@ class _PunchSettingsScreenState extends State<PunchSettingsScreen> {
   bool locating = false;
   bool _ready = false;
   String? coordsError;
+  late String branchId;
+
+  /// Unsaved location edits per branch: (lat, lng, radius).
+  final edits = <String, (double?, double?, double)>{};
 
   @override
   void didChangeDependencies() {
@@ -27,13 +35,32 @@ class _PunchSettingsScreenState extends State<PunchSettingsScreen> {
     if (_ready) return;
     _ready = true;
     final s = StoreScope.of(context).settings;
-    lat = s.officeLat;
-    lng = s.officeLng;
-    if (s.hasOffice) coords.text = '${lat!.toStringAsFixed(6)}, ${lng!.toStringAsFixed(6)}';
-    radius = s.radiusM;
+    for (final b in s.branches) {
+      edits[b.id] = (b.lat, b.lng, b.radiusM);
+    }
+    branchId = widget.branchId ??
+        (s.branches.where((b) => !b.hasLocation).firstOrNull ?? s.branches.first).id;
+    _load(branchId);
     requireLocation = s.requireLocation;
     requireSelfie = s.requireSelfie;
   }
+
+  void _load(String id) {
+    final e = edits[id]!;
+    lat = e.$1;
+    lng = e.$2;
+    radius = e.$3;
+    coords.text = lat != null && lng != null ? '${lat!.toStringAsFixed(6)}, ${lng!.toStringAsFixed(6)}' : '';
+    coordsError = null;
+  }
+
+  void _keep() => edits[branchId] = (lat, lng, radius);
+
+  void _switch(String id) => setState(() {
+        _keep();
+        branchId = id;
+        _load(id);
+      });
 
   @override
   void dispose() {
@@ -88,8 +115,28 @@ class _PunchSettingsScreenState extends State<PunchSettingsScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Tetapan punch')),
       body: PageList(children: [
+        if (store.settings.multiBranch)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(children: [
+              for (final b in store.settings.branches)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(b.name),
+                    selected: b.id == branchId,
+                    showCheckmark: false,
+                    avatar: Icon(
+                      (b.id == branchId ? lat : edits[b.id]!.$1) != null ? Icons.check_circle : Icons.radio_button_unchecked,
+                      size: 18,
+                    ),
+                    onSelected: (_) => _switch(b.id),
+                  ),
+                ),
+            ]),
+          ),
         Section(
-          title: 'Lokasi kedai',
+          title: store.settings.multiBranch ? 'Lokasi ${store.settings.branchById(branchId).name}' : 'Lokasi kedai',
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text('Pekerja mesti berada dalam radius dari titik ini semasa punch.',
                 style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
@@ -161,10 +208,16 @@ class _PunchSettingsScreenState extends State<PunchSettingsScreen> {
           onPressed: coordsError != null
               ? null
               : () async {
+                  _keep();
+                  for (final b in store.settings.branches) {
+                    final e = edits[b.id];
+                    if (e == null) continue;
+                    b
+                      ..lat = e.$1
+                      ..lng = e.$2
+                      ..radiusM = e.$3;
+                  }
                   final s = store.settings
-                    ..officeLat = lat
-                    ..officeLng = lng
-                    ..radiusM = radius
                     ..requireLocation = requireLocation
                     ..requireSelfie = requireSelfie;
                   final nav = Navigator.of(context);

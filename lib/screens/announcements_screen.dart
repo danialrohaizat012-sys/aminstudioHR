@@ -5,7 +5,11 @@ import '../models.dart';
 import '../store.dart';
 import '../widgets/common.dart';
 
-List<Announcement> sortedAnnouncements(HrStore store) => [...store.announcements]
+/// Pinned first, then newest. Employees only see company-wide notices and
+/// their own branch's.
+List<Announcement> sortedAnnouncements(HrStore store) => [
+      ...(store.isAdmin || store.me == null ? store.announcements : store.announcementsFor(store.me!))
+    ]
   ..sort((a, b) {
     if (a.pinned != b.pinned) return a.pinned ? -1 : 1;
     return b.createdAt.compareTo(a.createdAt);
@@ -35,6 +39,14 @@ class AnnouncementItem extends StatelessWidget {
             ),
         ]),
         const SizedBox(height: 2),
+        if (a.branchId != null)
+          Builder(builder: (context) {
+            final store = StoreScope.of(context);
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Tag('Untuk ${store.settings.branchById(a.branchId).name}'),
+            );
+          }),
         Text(a.body, style: t.bodyMedium),
         const SizedBox(height: 2),
         Text(fmtDate(ymd(a.createdAt)), style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
@@ -100,6 +112,8 @@ Future<void> showAnnouncementForm(BuildContext context) {
   final title = TextEditingController();
   final body = TextEditingController();
   var pinned = false;
+  String? branch;
+  final store = StoreScope.of(context);
   return showModalBottomSheet(
     context: context,
     isScrollControlled: true,
@@ -113,6 +127,18 @@ Future<void> showAnnouncementForm(BuildContext context) {
           TextField(controller: title, decoration: const InputDecoration(labelText: 'Tajuk')),
           const SizedBox(height: 12),
           TextField(controller: body, minLines: 3, maxLines: 6, decoration: const InputDecoration(labelText: 'Isi')),
+          if (store.settings.multiBranch) ...[
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String?>(
+              initialValue: branch,
+              decoration: const InputDecoration(labelText: 'Untuk'),
+              items: [
+                const DropdownMenuItem(value: null, child: Text('Semua pekerja')),
+                for (final b in store.settings.branches) DropdownMenuItem(value: b.id, child: Text('Staf ${b.name} sahaja')),
+              ],
+              onChanged: (v) => set(() => branch = v),
+            ),
+          ],
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             value: pinned,
@@ -123,7 +149,7 @@ Future<void> showAnnouncementForm(BuildContext context) {
             style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
             onPressed: () async {
               if (title.text.trim().isEmpty || body.text.trim().isEmpty) return;
-              await StoreScope.of(context).postAnnouncement(title.text.trim(), body.text.trim(), pinned);
+              await store.postAnnouncement(title.text.trim(), body.text.trim(), pinned, branchId: branch);
               if (c.mounted) Navigator.pop(c);
             },
             child: const Text('Terbitkan'),

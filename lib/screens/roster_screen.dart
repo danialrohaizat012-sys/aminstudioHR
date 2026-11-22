@@ -46,6 +46,7 @@ class _RosterScreenState extends State<RosterScreen> {
         ),
       ]),
       body: PageList(maxWidth: 1000, children: [
+        const BranchFilterBar(),
         Row(children: [
           IconButton(
               onPressed: () => setState(() => monday = monday.subtract(const Duration(days: 7))),
@@ -98,7 +99,7 @@ class _RosterScreenState extends State<RosterScreen> {
                           ? const Text('Kedai tutup')
                           : null,
                 ),
-                for (final e in store.staff) ...[
+                for (final e in store.staffInFilter) ...[
                   const Divider(height: 1),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 4, 10, 4),
@@ -173,7 +174,7 @@ class _RosterScreenState extends State<RosterScreen> {
                       ),
                   ],
                 ),
-                for (final e in store.staff)
+                for (final e in store.staffInFilter)
                   TableRow(
                     decoration: BoxDecoration(border: Border(top: BorderSide(color: cs.outlineVariant))),
                     children: [

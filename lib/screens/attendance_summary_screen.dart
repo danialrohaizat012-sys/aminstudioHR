@@ -24,7 +24,7 @@ class _AttendanceSummaryScreenState extends State<AttendanceSummaryScreen> {
     final store = StoreScope.of(context);
     final t = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
-    final rows = [for (final e in store.staff) (e, store.monthSummary(e, month))];
+    final rows = [for (final e in store.staffInFilter) (e, store.monthSummary(e, month))];
     rows.sort((a, b) => byLate
         ? (b.$2.late != a.$2.late ? b.$2.late - a.$2.late : b.$2.lateMinutes - a.$2.lateMinutes)
         : a.$1.name.compareTo(b.$1.name));
@@ -37,6 +37,7 @@ class _AttendanceSummaryScreenState extends State<AttendanceSummaryScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Ringkasan bulanan')),
       body: PageList(children: [
+        const BranchFilterBar(),
         Row(children: [
           IconButton(onPressed: () => setState(() => month = addMonths(month, -1)), icon: const Icon(Icons.chevron_left)),
           Expanded(

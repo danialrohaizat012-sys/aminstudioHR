@@ -22,7 +22,7 @@ class _JobsScreenState extends State<JobsScreen> {
     final store = StoreScope.of(context);
     final t = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
-    final list = store.jobsIn(month);
+    final list = store.jobsIn(month).where((j) => store.branchFilter == null || store.jobBranch(j) == store.branchFilter).toList();
     final shown = list
         .where((j) => (staffFilter == null || j.staff.containsKey(staffFilter)) && (typeFilter == null || j.typeId == typeFilter))
         .toList();
@@ -50,6 +50,7 @@ class _JobsScreenState extends State<JobsScreen> {
               label: const Text('Rekod job'),
             ),
       body: PageList(children: [
+        const BranchFilterBar(),
         Row(children: [
           IconButton(onPressed: () => setState(() => month = addMonths(month, -1)), icon: const Icon(Icons.chevron_left)),
           Expanded(
@@ -190,7 +191,8 @@ class JobCard extends StatelessWidget {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(job.title, style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
-                  Text('${fmtDate(job.date)} · ${type?.name ?? 'Job'}',
+                  Text('${fmtDate(job.date)} · ${type?.name ?? 'Job'}'
+                      '${store.settings.multiBranch ? ' · ${store.settings.branchById(job.branchId).name}' : ''}',
                       style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
                 ]),
               ),
@@ -233,6 +235,7 @@ class _JobFormState extends State<JobForm> {
   final note = TextEditingController();
   late DateTime date;
   String? typeId;
+  late String branchId;
   final amounts = <String, TextEditingController>{};
   String? error;
   bool _ready = false;
@@ -253,6 +256,7 @@ class _JobFormState extends State<JobForm> {
             ? DateTime(now.year, now.month, now.day)
             : parseYmd('${widget.month}-01');
     typeId = j?.typeId ?? store.settings.jobTypes.firstOrNull?.id;
+    branchId = store.settings.branchById(j?.branchId ?? store.branchFilter).id;
     j?.staff.forEach((k, v) => amounts[k] = TextEditingController(text: v.toStringAsFixed(2)));
   }
 
@@ -317,6 +321,13 @@ class _JobFormState extends State<JobForm> {
           controller: title,
           decoration: const InputDecoration(labelText: 'Nama job', hintText: 'Contoh: Kahwin Nadia & Irfan (Kota Bharu)'),
         ),
+        if (store.settings.multiBranch)
+          DropdownButtonFormField<String>(
+            initialValue: branchId,
+            decoration: const InputDecoration(labelText: 'Cawangan'),
+            items: [for (final b in store.settings.branches) DropdownMenuItem(value: b.id, child: Text(b.name))],
+            onChanged: (v) => setState(() => branchId = v ?? branchId),
+          ),
         InkWell(
           borderRadius: BorderRadius.circular(12),
           onTap: () async {
@@ -333,7 +344,11 @@ class _JobFormState extends State<JobForm> {
           title: 'Staf & komisen',
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Wrap(spacing: 6, runSpacing: 6, children: [
-              for (final e in store.staff)
+              // Staff of the job's branch first; others can still help out.
+              for (final e in [
+                ...store.staff.where((e) => store.branchOf(e).id == branchId),
+                ...store.staff.where((e) => store.branchOf(e).id != branchId),
+              ])
                 FilterChip(
                   avatar: Avatar(e, radius: 10),
                   label: Text(e.firstName),
@@ -379,6 +394,7 @@ class _JobFormState extends State<JobForm> {
               staff: {for (final e in amounts.entries) e.key: double.tryParse(e.value.text.replaceAll(',', '')) ?? 0},
               note: note.text.trim(),
               createdAt: widget.existing?.createdAt ?? store.now,
+              branchId: branchId,
             ));
             if (err != null) {
               setState(() => error = err);

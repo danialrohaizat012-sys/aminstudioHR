@@ -94,7 +94,7 @@ void main() {
     await tester.tap(find.text('Setuju'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
-    expect(find.text('Dalam kawasan kedai'), findsOneWidget);
+    expect(find.textContaining('Dalam kawasan'), findsOneWidget);
 
     // Selfie is required by default: the button stays disabled until taken.
     final punchBtn = find.ancestor(of: find.text('Punch masuk sekarang'), matching: find.byType(FilledButton));

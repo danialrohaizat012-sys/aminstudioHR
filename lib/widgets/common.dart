@@ -225,6 +225,48 @@ void showUndo(BuildContext context, String message, Future<void> Function() undo
   m.showSnackBar(SnackBar(content: Text(message), action: SnackBarAction(label: 'Batal', onPressed: () => undo())));
 }
 
+/// "Semua / Cawangan A / Cawangan B" chips bound to the store's branch
+/// filter. Shows nothing for a single-branch company.
+class BranchFilterBar extends StatelessWidget {
+  const BranchFilterBar({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final store = StoreScope.of(context);
+    if (!store.settings.multiBranch) return const SizedBox.shrink();
+    Widget chip(String? id, String label) => Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: ChoiceChip(
+            label: Text(label),
+            selected: store.branchFilter == id,
+            showCheckmark: false,
+            avatar: id == null ? const Icon(Icons.store_mall_directory_outlined, size: 18) : null,
+            onSelected: (_) => store.setBranchFilter(id),
+          ),
+        );
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(children: [
+        chip(null, 'Semua cawangan'),
+        for (final b in store.settings.branches) chip(b.id, b.name),
+      ]),
+    );
+  }
+}
+
+/// Small branch label; empty for a single-branch company.
+class BranchTag extends StatelessWidget {
+  const BranchTag(this.employee, {super.key});
+  final Employee? employee;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = StoreScope.of(context);
+    if (!store.settings.multiBranch || employee == null) return const SizedBox.shrink();
+    return Tag(store.branchOf(employee!).name);
+  }
+}
+
 /// Friendly empty state: icon, one line, and the next thing to do.
 class EmptyState extends StatelessWidget {
   const EmptyState({super.key, required this.icon, required this.title, this.message, this.action});
@@ -363,7 +405,10 @@ class ApprovalTile extends StatelessWidget {
           Expanded(
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(store.nameOf(r.empId),
+              Text(
+                  store.settings.multiBranch && e != null
+                      ? '${store.nameOf(r.empId)} · ${store.branchOf(e).name}'
+                      : store.nameOf(r.empId),
                   style: t.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
               Text(requestTitle(r), style: t.bodyMedium),
               Text(requestDetail(r),

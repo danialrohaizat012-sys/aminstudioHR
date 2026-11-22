@@ -28,6 +28,7 @@ class _PeopleScreenState extends State<PeopleScreen> {
     final list = store.employees
         .where((e) => ql.isEmpty || '${e.name} ${e.dept} ${e.position}'.toLowerCase().contains(ql))
         .where((e) => dept == null || e.dept == dept)
+        .where((e) => store.inBranch(e, store.branchFilter))
         .toList()
       ..sort((a, b) {
         if (a.active != b.active) return a.active ? -1 : 1;
@@ -60,6 +61,7 @@ class _PeopleScreenState extends State<PeopleScreen> {
         label: const Text('Tambah'),
       ),
       body: PageList(children: [
+        const BranchFilterBar(),
         SearchBar(
           hintText: 'Cari nama, jabatan atau jawatan',
           leading: const Icon(Icons.search),
@@ -129,9 +131,13 @@ class _PeopleScreenState extends State<PeopleScreen> {
                           '${list[i].position} · ${list[i].dept}\nBerkhidmat ${tenure(list[i].joinDate)} · sejak ${fmtDate(ymd(list[i].joinDate))}',
                           style: t.bodySmall),
                       isThreeLine: true,
-                      trailing: list[i].active
-                          ? (list[i].isAdmin ? const Tag('Admin', tone: 'mute') : const Icon(Icons.chevron_right))
-                          : const Tag('Berhenti', tone: 'bad'),
+                      trailing: !list[i].active
+                          ? const Tag('Berhenti', tone: 'bad')
+                          : list[i].isAdmin
+                              ? const Tag('Admin', tone: 'mute')
+                              : store.settings.multiBranch
+                                  ? BranchTag(list[i])
+                                  : const Icon(Icons.chevron_right),
                       onTap: () => Navigator.of(context)
                           .push(MaterialPageRoute(builder: (_) => EmployeeDetail(empId: list[i].id))),
                     ),
@@ -182,7 +188,8 @@ class EmployeeDetail extends StatelessWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(e.name, style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
-              Text('${e.position} · ${e.dept}', style: t.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
+              Text([e.position, e.dept, if (store.settings.multiBranch) store.branchOf(e).name].where((x) => x.isNotEmpty).join(' · '),
+                  style: t.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
             ]),
           ),
         ]),
@@ -316,6 +323,7 @@ class _EmployeeFormState extends State<EmployeeForm> {
   late bool manager;
   late int taxCategory;
   late bool skbbk;
+  late String branchId;
 
   @override
   void initState() {
@@ -346,6 +354,7 @@ class _EmployeeFormState extends State<EmployeeForm> {
       'openZakat': TextEditingController(text: _opening(e, e?.openingZakat)),
     };
     taxCategory = e?.taxCategory ?? 1;
+    branchId = e?.branchId ?? '';
     skbbk = e?.skbbk ?? true;
     join = e?.joinDate ?? DateTime.now();
     active = e?.active ?? true;
@@ -395,6 +404,16 @@ class _EmployeeFormState extends State<EmployeeForm> {
           field('name', 'Nama penuh', required: true),
           field('position', 'Jawatan'),
           field('dept', 'Jabatan'),
+          if (store.settings.multiBranch)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: DropdownButtonFormField<String>(
+                initialValue: store.settings.branchById(branchId).id,
+                decoration: const InputDecoration(labelText: 'Cawangan'),
+                items: [for (final b in store.settings.branches) DropdownMenuItem(value: b.id, child: Text(b.name))],
+                onChanged: (v) => setState(() => branchId = v ?? ''),
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: InkWell(
@@ -551,6 +570,7 @@ class _EmployeeFormState extends State<EmployeeForm> {
                 children: taxCategory == 1 ? 0 : (int.tryParse(c['children']!.text) ?? 0).clamp(0, 99),
                 zakat: _money('zakat'),
                 skbbk: skbbk,
+                branchId: branchId.isEmpty ? store.settings.branches.first.id : branchId,
                 openingYear: DateTime.now().year,
                 openingGross: _money('openGross'),
                 openingEpf: _money('openEpf'),

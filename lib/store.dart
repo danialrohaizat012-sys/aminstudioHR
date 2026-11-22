@@ -841,6 +841,7 @@ class HrStore extends ChangeNotifier {
       sickEnt: e.leaveMedical.toDouble(),
       sickUsed: _leaveUsedTo(e.id, 'Cuti Sakit', month),
       otItems: _otItems(e, month),
+      branch: settings.multiBranch ? branchOf(e).name : '',
       jobCount: jobsIn(month, empId: e.id).length,
     );
   }
@@ -861,15 +862,122 @@ class HrStore extends ChangeNotifier {
   // ---------------------------------------------------------------- actions
   String _id() => '${now.microsecondsSinceEpoch}${math.Random().nextInt(999)}';
 
-  /// Metres from the office, or null when either point is unknown.
-  double? distanceToOffice(double? lat, double? lng) {
-    if (lat == null || lng == null || !settings.hasOffice) return null;
-    return haversineM(lat, lng, settings.officeLat!, settings.officeLng!);
+  /// The closest branch with a punch location, and the distance to it in
+  /// metres; null when either point is unknown.
+  ({Branch branch, double distance})? nearestBranch(double? lat, double? lng) {
+    if (lat == null || lng == null) return null;
+    ({Branch branch, double distance})? best;
+    for (final b in settings.branches.where((b) => b.hasLocation)) {
+      final d = haversineM(lat, lng, b.lat!, b.lng!);
+      if (best == null || d < best.distance) best = (branch: b, distance: d);
+    }
+    return best;
   }
 
-  /// Whether a punch at this distance needs a reason (and is flagged for HR).
+  /// Metres from the nearest branch, or null when either point is unknown.
+  double? distanceToOffice(double? lat, double? lng) => nearestBranch(lat, lng)?.distance;
+
+  /// Whether a punch here needs a reason (and is flagged for HR): outside
+  /// the radius of every branch.
+  bool outsideAt(double? lat, double? lng) {
+    if (!settings.requireLocation || !settings.hasOffice) return false;
+    final n = nearestBranch(lat, lng);
+    return n == null || n.distance > n.branch.radiusM;
+  }
+
+  /// [outsideAt] for a distance already measured to the main branch.
   bool outsideArea(double? distance) =>
       settings.requireLocation && settings.hasOffice && (distance == null || distance > settings.radiusM);
+
+  // --------------------------------------------------------------- branches
+  Branch branchOf(Employee e) => settings.branchById(e.branchId);
+
+  /// Branch shown on manager screens on this device; null = all branches.
+  String? branchFilter;
+
+  void setBranchFilter(String? id) {
+    branchFilter = id;
+    notifyListeners();
+  }
+
+  /// Whether [e] is in [branchId] (null = every branch).
+  bool inBranch(Employee e, String? branchId) => branchId == null || branchOf(e).id == branchId;
+
+  /// Salaried staff in the branch chosen in the filter bar.
+  List<Employee> get staffInFilter => staff.where((e) => inBranch(e, branchFilter)).toList();
+
+  /// Whether an employee id belongs to the branch chosen in the filter bar.
+  bool inFilter(String empId) {
+    final e = employeeById(empId);
+    return e == null || inBranch(e, branchFilter);
+  }
+
+  /// The branch a job belongs to ('' = main branch).
+  String jobBranch(Job j) => settings.branchById(j.branchId).id;
+
+  /// Active employees of a branch (null = all).
+  List<Employee> staffOf(String? branchId) => activeEmployees.where((e) => inBranch(e, branchId)).toList();
+
+  Future<String?> saveBranch(Branch b) async {
+    if (!isAdmin) return 'Hanya pengurus boleh ubah cawangan.';
+    if (b.name.trim().isEmpty) return 'Nama cawangan diperlukan.';
+    final i = settings.branches.indexWhere((x) => x.id == b.id);
+    if (i >= 0) {
+      settings.branches[i] = b;
+    } else {
+      settings.branches.add(b);
+    }
+    _log(i >= 0 ? 'Kemas kini cawangan' : 'Tambah cawangan', b.name);
+    await _commit();
+    return null;
+  }
+
+  /// Removes a branch; its staff and jobs move to the main branch.
+  Future<String?> deleteBranch(String id) async {
+    if (!isAdmin) return 'Hanya pengurus boleh ubah cawangan.';
+    if (settings.branches.first.id == id) return 'Cawangan utama tidak boleh dipadam.';
+    final b = settings.branches.where((x) => x.id == id).firstOrNull;
+    if (b == null) return null;
+    for (final e in employees.where((e) => e.branchId == id)) {
+      e.branchId = settings.branches.first.id;
+    }
+    for (final j in jobs.where((j) => j.branchId == id)) {
+      j.branchId = settings.branches.first.id;
+    }
+    settings.branches.removeWhere((x) => x.id == id);
+    if (branchFilter == id) branchFilter = null;
+    _log('Padam cawangan', '${b.name} (staf dipindah ke ${settings.branches.first.name})');
+    await _commit();
+    return null;
+  }
+
+  /// Branches short of staff on [date] because of leave (approved or
+  /// pending), on days the shop is open.
+  List<({Branch branch, int working, int total})> understaffed(String date) {
+    if (!isWorkday(parseYmd(date))) return [];
+    final out = <({Branch branch, int working, int total})>[];
+    for (final b in settings.branches) {
+      final team = staffOf(b.id);
+      if (team.isEmpty) continue;
+      final away = requests
+          .where((r) =>
+              r.kind == ReqKind.leave &&
+              r.status != ReqStatus.rejected &&
+              r.from!.compareTo(date) <= 0 &&
+              r.to!.compareTo(date) >= 0 &&
+              team.any((e) => e.id == r.empId))
+          .map((r) => r.empId)
+          .toSet()
+          .length;
+      final working = team.length - away;
+      if (working < b.minStaff) out.add((branch: b, working: working, total: team.length));
+    }
+    return out;
+  }
+
+  /// Announcements [e] should see: company-wide plus their branch's.
+  List<Announcement> announcementsFor(Employee e) =>
+      announcements.where((a) => a.branchId == null || a.branchId == branchOf(e).id).toList();
 
   bool isFlagged(PunchMark? m) => m != null && m.note.isNotEmpty;
 
@@ -881,6 +989,7 @@ class HrStore extends ChangeNotifier {
         lng: lng,
         accuracy: accuracy,
         distance: distanceToOffice(lat, lng),
+        branchId: nearestBranch(lat, lng)?.branch.id,
         photo: photo,
         note: note,
         address: address,
@@ -899,7 +1008,7 @@ class HrStore extends ChangeNotifier {
     if (settings.requireSelfie && (photo == null || photo.isEmpty)) {
       return 'Selfie wajib sebagai bukti punch.';
     }
-    if (outsideArea(distanceToOffice(lat, lng)) && note.trim().isEmpty) {
+    if (outsideAt(lat, lng) && note.trim().isEmpty) {
       return 'Nyatakan sebab punch di luar kawasan kedai.';
     }
     return null;
@@ -1332,10 +1441,10 @@ class HrStore extends ChangeNotifier {
 
   String newEmployeeId() => 'e${_id()}';
 
-  Future<void> postAnnouncement(String title, String body, bool pinned) async {
+  Future<void> postAnnouncement(String title, String body, bool pinned, {String? branchId}) async {
     if (!isAdmin) return;
-    _log('Terbit pengumuman', title);
-    announcements.add(Announcement(id: _id(), title: title, body: body, createdAt: now, pinned: pinned));
+    _log('Terbit pengumuman', branchId == null ? title : '$title (${settings.branchById(branchId).name})');
+    announcements.add(Announcement(id: _id(), title: title, body: body, createdAt: now, pinned: pinned, branchId: branchId));
     await _commit();
   }
 
@@ -1446,6 +1555,9 @@ class HrStore extends ChangeNotifier {
     settings = CompanySettings(shifts: [
       Shift(id: 'kahwin', name: 'Kahwin', start: '07:00', end: '23:00'),
       Shift(id: 'petang', name: 'Petang', start: '13:00', end: '22:00'),
+    ], branches: [
+      Branch(id: 'b1', name: 'Cawangan Utama'),
+      Branch(id: 'b2', name: 'Cawangan Kedua'),
     ]);
     roster = {};
     jobs = [];
@@ -1473,12 +1585,13 @@ class HrStore extends ChangeNotifier {
         id: 'e3', name: 'Mei Ling Tan', position: 'Juruteknik', dept: 'Operasi',
         email: 'meiling@contoh.my', phone: '016-778 8990', joinDate: DateTime(2025, 2, 3),
         salary: 2800, allowance: 150, ic: '990105-07-4410', bank: 'Bank Islam', bankAcc: '1203 4010 5566',
+        branchId: 'b2',
       ),
       Employee(
         id: 'e4', name: 'Arun Kumar', position: 'Eksekutif Jualan', dept: 'Jualan',
         email: 'arun@contoh.my', phone: '017-552 1180', joinDate: DateTime(2021, 9, 15),
         salary: 4200, allowance: 400, ic: '940728-08-6013', bank: 'Public Bank', bankAcc: '3198 7765 01',
-        leaveAnnual: 12, leaveMedical: 18,
+        leaveAnnual: 12, leaveMedical: 18, branchId: 'b2',
       ),
     ];
 

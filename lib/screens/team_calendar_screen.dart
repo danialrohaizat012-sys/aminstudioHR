@@ -34,6 +34,7 @@ class _TeamCalendarScreenState extends State<TeamCalendarScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Kalendar pasukan')),
       body: PageList(maxWidth: 900, children: [
+        const BranchFilterBar(),
         Row(children: [
           IconButton(onPressed: () => setState(() => month = addMonths(month, -1)), icon: const Icon(Icons.chevron_left)),
           Expanded(child: Text(monthLabel(month), textAlign: TextAlign.center, style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
@@ -72,6 +73,8 @@ class _TeamCalendarScreenState extends State<TeamCalendarScreen> {
           _legend(context, statusColors(context, 'warn').fg, 'Cuti pekerja', Icons.luggage_outlined),
           _legend(context, cs.onSurface, 'Job', Icons.photo_camera_outlined),
           _legend(context, cs.outline, 'Kedai tutup'),
+          if (store.settings.multiBranch || store.settings.branches.first.minStaff > 1)
+            _legend(context, statusColors(context, 'bad').fg, 'Staf tidak cukup', Icons.warning_amber_rounded),
         ]),
         Text('Tekan tarikh untuk butiran: siapa cuti, job, dan syif yang berubah.',
             style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
@@ -99,7 +102,8 @@ class _DayCell extends StatelessWidget {
     final holiday = store.settings.holidays.contains(date);
     final closed = !store.isWorkday(parseYmd(date));
     final leave = _leaves(store, date);
-    final jobs = store.jobs.where((j) => j.date == date).length;
+    final jobs = _jobs(store, date).length;
+    final short = _short(store, date).isNotEmpty;
 
     return InkWell(
       borderRadius: BorderRadius.circular(10),
@@ -116,7 +120,11 @@ class _DayCell extends StatelessWidget {
         decoration: BoxDecoration(
           color: closed && !holiday ? cs.surfaceContainer : null,
           borderRadius: BorderRadius.circular(10),
-          border: isToday ? Border.all(color: cs.primary, width: 2) : null,
+          border: isToday
+              ? Border.all(color: cs.primary, width: 2)
+              : short
+                  ? Border.all(color: statusColors(context, 'bad').fg, width: 1.5)
+                  : null,
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('${int.parse(date.substring(8))}',
@@ -125,6 +133,7 @@ class _DayCell extends StatelessWidget {
           const Spacer(),
           Wrap(spacing: 3, runSpacing: 2, children: [
             if (holiday) _dot(statusColors(context, 'bad').fg),
+            if (short) Icon(Icons.warning_amber_rounded, size: 12, color: statusColors(context, 'bad').fg),
             if (leave.isNotEmpty) _count(context, statusColors(context, 'warn'), Icons.luggage_outlined, leave.length),
             if (jobs > 0) _count(context, (bg: cs.primaryContainer, fg: cs.onPrimaryContainer), Icons.photo_camera_outlined, jobs),
           ]),
@@ -150,7 +159,18 @@ List<HrRequest> _leaves(HrStore store, String date) => store.requests
         r.kind == ReqKind.leave &&
         r.status != ReqStatus.rejected &&
         r.from!.compareTo(date) <= 0 &&
-        r.to!.compareTo(date) >= 0)
+        r.to!.compareTo(date) >= 0 &&
+        store.inFilter(r.empId))
+    .toList();
+
+List<Job> _jobs(HrStore store, String date) => store.jobs
+    .where((j) => j.date == date && (store.branchFilter == null || store.jobBranch(j) == store.branchFilter))
+    .toList();
+
+/// Branches (in the current filter) short of staff on [date].
+List<({Branch branch, int working, int total})> _short(HrStore store, String date) => store
+    .understaffed(date)
+    .where((u) => store.branchFilter == null || u.branch.id == store.branchFilter)
     .toList();
 
 class _DaySheet extends StatelessWidget {
@@ -164,9 +184,10 @@ class _DaySheet extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final holiday = store.settings.holidayNames[date] ?? (store.settings.holidays.contains(date) ? 'Cuti umum' : null);
     final leave = _leaves(store, date);
-    final jobs = store.jobs.where((j) => j.date == date).toList();
+    final jobs = _jobs(store, date);
+    final short = _short(store, date);
     final changes = [
-      for (final e in store.staff)
+      for (final e in store.staffInFilter)
         if (store.roster.containsKey('${e.id}_$date')) (e, store.shiftFor(e.id, date)),
     ];
     Widget head(String s) => Padding(
@@ -183,6 +204,22 @@ class _DaySheet extends StatelessWidget {
         if (holiday != null) Padding(padding: const EdgeInsets.only(top: 6), child: Tag(holiday, tone: 'bad')),
         if (!store.isWorkday(parseYmd(date)) && holiday == null)
           const Padding(padding: EdgeInsets.only(top: 6), child: Tag('Kedai tutup')),
+        for (final u in short)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(color: statusColors(context, 'bad').bg, borderRadius: BorderRadius.circular(12)),
+              child: Row(children: [
+                Icon(Icons.warning_amber_rounded, color: statusColors(context, 'bad').fg),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text('${u.branch.name}: hanya ${u.working} daripada ${u.total} staf bekerja '
+                      '(minimum ${u.branch.minStaff}).'),
+                ),
+              ]),
+            ),
+          ),
         head('Cuti (${leave.length})'),
         if (leave.isEmpty) const QuietText('Semua staf bekerja.'),
         for (final r in leave)
@@ -190,7 +227,10 @@ class _DaySheet extends StatelessWidget {
             contentPadding: EdgeInsets.zero,
             leading: Avatar(store.employeeById(r.empId)),
             title: Text(store.nameOf(r.empId)),
-            subtitle: Text(requestTitle(r)),
+            subtitle: Text([
+              requestTitle(r),
+              if (store.settings.multiBranch && store.employeeById(r.empId) != null) store.branchOf(store.employeeById(r.empId)!).name,
+            ].join(' · ')),
             trailing: StatusChip(r.status),
           ),
         head('Job (${jobs.length})'),

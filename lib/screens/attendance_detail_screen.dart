@@ -167,7 +167,7 @@ class _MarkCard extends StatelessWidget {
                         Text(m.address ?? '${m.lat!.toStringAsFixed(5)}, ${m.lng!.toStringAsFixed(5)}', style: t.bodyMedium),
                         if (m.distance != null)
                           Text(
-                            '${fmtDistance(m.distance!)} dari kedai'
+                            '${fmtDistance(m.distance!)} dari ${store.settings.multiBranch && m.branchId != null ? store.settings.branchById(m.branchId).name : 'kedai'}'
                             '${m.accuracy != null ? ' · ketepatan ±${m.accuracy!.round()} m' : ''}',
                             style: t.bodySmall?.copyWith(
                                 color: store.isFlagged(m) ? statusColors(context, 'warn').fg : cs.onSurfaceVariant),

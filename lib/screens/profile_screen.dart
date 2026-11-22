@@ -8,6 +8,7 @@ import '../store.dart';
 import '../widgets/common.dart';
 import 'announcements_screen.dart';
 import 'audit_screen.dart';
+import 'branches_screen.dart';
 import 'jobs_screen.dart';
 import 'punch_settings_screen.dart';
 import 'roster_screen.dart';
@@ -82,7 +83,7 @@ class ProfileScreen extends StatelessWidget {
                 leading: const Icon(Icons.tune),
                 title: const Text('Tetapan syarikat'),
                 subtitle: Text('Waktu mula ${store.settings.startTime} · '
-                    '${store.settings.hasOffice ? 'radius ${store.settings.radiusM.round()} m' : 'lokasi kedai belum ditetapkan'}'),
+                    '${store.settings.multiBranch ? '${store.settings.branches.length} cawangan' : store.settings.hasOffice ? 'radius ${store.settings.radiusM.round()} m' : 'lokasi kedai belum ditetapkan'}'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
               ),
@@ -333,6 +334,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         Card(
           clipBehavior: Clip.antiAlias,
           child: Column(children: [
+            ListTile(
+              leading: const Icon(Icons.store_mall_directory_outlined),
+              title: const Text('Cawangan'),
+              subtitle: Text(s.branches.map((b) => b.name).join(' · ')),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BranchesScreen())),
+            ),
+            const Divider(indent: 56),
             ListTile(
               leading: const Icon(Icons.view_week_outlined),
               title: const Text('Syif kerja'),

@@ -60,6 +60,16 @@ Data disimpan dalam peranti (`shared_preferences`). "Set semula data demo" di sk
 
 Di web, lokasi memerlukan HTTPS (Vercel sudah HTTPS) dan selfie dibuka melalui kamera atau pemilih fail pelayar.
 
+## Cawangan
+
+- Satu syarikat (satu No. SSM dan No. majikan), beberapa cawangan. Setiap cawangan ada nama, alamat, lokasi punch dan radius sendiri, serta minimum staf bekerja sehari.
+- Setiap pekerja ditetapkan kepada satu cawangan (profil pekerja atau lajur "Cawangan" semasa import).
+- Punch disemak dengan cawangan terdekat dan rekod menyimpan cawangan tempat punch.
+- Penapis "Semua cawangan / Cawangan A / Cawangan B" di papan utama, kelulusan, kehadiran, ringkasan lewat, roster, pekerja, gaji (dengan kos gaji ikut cawangan), job dan kalendar pasukan.
+- Kalendar pasukan beri amaran bila cuti menyebabkan staf cawangan kurang daripada minimum.
+- Pengumuman boleh untuk semua atau satu cawangan; slip gaji menunjukkan cawangan.
+- Data lama (satu lokasi kedai) dipindah automatik menjadi "Cawangan Utama".
+
 ## Operasi studio
 
 - **Roster syif.** Pengurus tetapkan syif setiap pekerja ikut hari (Biasa, Kahwin 07:00–23:00, Petang, atau Off) dan salin roster minggu lepas. Lewat dan balik awal dikira ikut syif; kerja hari Jumaat melalui roster dikira hari bekerja. Pekerja nampak jadual 7 hari di skrin Kehadiran.

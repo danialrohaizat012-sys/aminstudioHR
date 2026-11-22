@@ -389,6 +389,7 @@ pw.Page _payslipPage(PdfKit kit, PayslipDoc d) {
                 kv(t('No. pekerja', 'Employee No.'), l.staffNo),
                 kv(t('Jawatan', 'Position'), l.position),
                 kv(t('Jabatan', 'Department'), l.dept),
+                if (l.branch.isNotEmpty) kv(t('Cawangan', 'Branch'), l.branch),
                 kv(t('Tarikh mula kerja', 'Date joined'), l.joinDate.isEmpty ? '' : _dateLabel(l.joinDate, en)),
               ]),
             ),

@@ -75,12 +75,16 @@ class Employee {
     this.children = 0,
     this.zakat = 0,
     this.skbbk = true,
+    this.branchId = '',
     this.openingYear = 0,
     this.openingGross = 0,
     this.openingEpf = 0,
     this.openingPcb = 0,
     this.openingZakat = 0,
   });
+
+  /// The branch this employee works at ('' = the main branch).
+  String branchId;
 
   /// Pay already received this year before payroll moved to this system
   /// (from the old payroll or a previous employer). PCB needs it.
@@ -156,6 +160,7 @@ class Employee {
         'children': children,
         'zakat': zakat,
         'skbbk': skbbk,
+        'branchId': branchId,
         'openingYear': openingYear,
         'openingGross': openingGross,
         'openingEpf': openingEpf,
@@ -194,6 +199,7 @@ class Employee {
         children: j['children'] ?? 0,
         zakat: (j['zakat'] ?? 0).toDouble(),
         skbbk: j['skbbk'] ?? true,
+        branchId: j['branchId'] ?? '',
         openingYear: j['openingYear'] ?? 0,
         openingGross: (j['openingGross'] ?? 0).toDouble(),
         openingEpf: (j['openingEpf'] ?? 0).toDouble(),
@@ -310,8 +316,10 @@ class PunchMark {
     this.mocked = false,
     this.address,
     this.device,
+    this.branchId,
   });
 
+  final String? branchId; // nearest branch when the punch was made
   final String time; // HH:mm
   final double? lat, lng, accuracy; // accuracy in metres
   final double? distance; // metres from the office, when both are known
@@ -337,6 +345,7 @@ class PunchMark {
         'mocked': mocked,
         'address': address,
         'device': device,
+        'branchId': branchId,
       };
 
   factory PunchMark.fromJson(Map<String, dynamic> j) => PunchMark(
@@ -350,6 +359,7 @@ class PunchMark {
         mocked: j['mocked'] ?? false,
         address: j['address'],
         device: j['device'],
+        branchId: j['branchId'],
       );
 }
 
@@ -422,12 +432,14 @@ class Announcement {
     required this.body,
     required this.createdAt,
     this.pinned = false,
+    this.branchId,
   });
 
   final String id;
   String title, body;
   final DateTime createdAt;
   bool pinned;
+  String? branchId; // null = everyone
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -435,6 +447,7 @@ class Announcement {
         'body': body,
         'createdAt': createdAt.toIso8601String(),
         'pinned': pinned,
+        'branchId': branchId,
       };
 
   factory Announcement.fromJson(Map<String, dynamic> j) => Announcement(
@@ -443,6 +456,7 @@ class Announcement {
         body: j['body'],
         createdAt: DateTime.parse(j['createdAt']),
         pinned: j['pinned'] ?? false,
+        branchId: j['branchId'],
       );
 }
 
@@ -492,7 +506,11 @@ class PayLine {
     this.sickEnt = 0,
     this.sickUsed = 0,
     this.otItems = const [],
+    this.branch = '',
   });
+
+  /// Branch name when the line was computed ('' for a single-branch company).
+  final String branch;
 
   /// Leave entitlement and days taken this year up to the end of the month.
   final double annualEnt, annualUsed, sickEnt, sickUsed;
@@ -566,6 +584,7 @@ class PayLine {
         'sickEnt': sickEnt,
         'sickUsed': sickUsed,
         'otItems': [for (final (r, h, a) in otItems) {'rate': r, 'hours': h, 'amount': a}],
+        'branch': branch,
       };
 
   factory PayLine.fromJson(Map<String, dynamic> j) {
@@ -612,6 +631,7 @@ class PayLine {
       annualUsed: d('annualUsed'),
       sickEnt: d('sickEnt'),
       sickUsed: d('sickUsed'),
+      branch: j['branch'] ?? '',
       otItems: [
         for (final x in (j['otItems'] as List? ?? const []))
           ((x['rate'] as num).toDouble(), (x['hours'] as num).toDouble(), (x['amount'] as num).toDouble()),
@@ -645,6 +665,36 @@ class PayRun {
       );
 }
 
+/// One shop location of the company. Staff belong to one branch; each branch
+/// has its own punch area.
+class Branch {
+  Branch({required this.id, required this.name, this.address = '', this.lat, this.lng, this.radiusM = 150, this.minStaff = 1});
+
+  final String id;
+  String name, address;
+  double? lat, lng;
+  double radiusM;
+
+  /// Fewest staff who must be working on an open day; the team calendar warns
+  /// when leave would leave fewer.
+  int minStaff;
+
+  bool get hasLocation => lat != null && lng != null;
+
+  Map<String, dynamic> toJson() =>
+      {'id': id, 'name': name, 'address': address, 'lat': lat, 'lng': lng, 'radiusM': radiusM, 'minStaff': minStaff};
+
+  factory Branch.fromJson(Map<String, dynamic> j) => Branch(
+        id: j['id'],
+        name: j['name'] ?? '',
+        address: j['address'] ?? '',
+        lat: (j['lat'] as num?)?.toDouble(),
+        lng: (j['lng'] as num?)?.toDouble(),
+        radiusM: (j['radiusM'] as num?)?.toDouble() ?? 150,
+        minStaff: j['minStaff'] ?? 1,
+      );
+}
+
 class CompanySettings {
   CompanySettings({
     this.name = 'Amin Photo Studio',
@@ -653,9 +703,7 @@ class CompanySettings {
     List<int>? weekendDays,
     Map<String, String>? holidayNames,
     List<String>? holidays,
-    this.officeLat,
-    this.officeLng,
-    this.radiusM = 150,
+    List<Branch>? branches,
     this.requireLocation = true,
     this.requireSelfie = true,
     List<Shift>? shifts,
@@ -675,7 +723,8 @@ class CompanySettings {
     this.signatoryTitle = '',
     this.stampOnPayslip = false,
     this.protectPayslips = true,
-  })  : shifts = shifts ?? [],
+  })  : branches = branches == null || branches.isEmpty ? [Branch(id: 'b1', name: 'Cawangan Utama')] : branches,
+        shifts = shifts ?? [],
         jobTypes = jobTypes ?? defaultJobTypes(),
         holidays = holidays ?? [],
         holidayNames = holidayNames ?? {},
@@ -697,12 +746,24 @@ class CompanySettings {
 
   // Punch rules. The area check only applies once HR has set the office
   // location (Profil > Tetapan syarikat > Guna lokasi semasa).
-  double? officeLat, officeLng;
-  double radiusM;
+  /// Shop branches; never empty. The first one is the main branch.
+  List<Branch> branches;
+
+  bool get multiBranch => branches.length > 1;
+  Branch branchById(String? id) => branches.firstWhere((b) => b.id == id, orElse: () => branches.first);
+
+  // The main branch's location, kept for screens that predate branches.
+  double? get officeLat => branches.first.lat;
+  set officeLat(double? v) => branches.first.lat = v;
+  double? get officeLng => branches.first.lng;
+  set officeLng(double? v) => branches.first.lng = v;
+  double get radiusM => branches.first.radiusM;
+  set radiusM(double v) => branches.first.radiusM = v;
   bool requireLocation; // outside the radius needs a reason and is flagged
   bool requireSelfie; // photo proof on every punch (on by default)
 
-  bool get hasOffice => officeLat != null && officeLng != null;
+  /// At least one branch has its punch location set.
+  bool get hasOffice => branches.any((b) => b.hasLocation);
 
   /// Extra shifts besides the normal day (startTime–endTime).
   List<Shift> shifts;
@@ -719,9 +780,7 @@ class CompanySettings {
         'weekendDays': weekendDays,
         'holidays': holidays,
         'holidayNames': holidayNames,
-        'officeLat': officeLat,
-        'officeLng': officeLng,
-        'radiusM': radiusM,
+        'branches': branches.map((b) => b.toJson()).toList(),
         'requireLocation': requireLocation,
         'requireSelfie': requireSelfie,
         'shifts': shifts.map((x) => x.toJson()).toList(),
@@ -756,9 +815,18 @@ class CompanySettings {
                     : null,
         holidays: List<String>.from(j['holidays'] ?? const []),
         holidayNames: Map<String, String>.from(j['holidayNames'] ?? const {}),
-        officeLat: (j['officeLat'] as num?)?.toDouble(),
-        officeLng: (j['officeLng'] as num?)?.toDouble(),
-        radiusM: (j['radiusM'] as num?)?.toDouble() ?? 150,
+        // Data saved before branches existed: the old office is the main branch.
+        branches: j['branches'] != null
+            ? (j['branches'] as List).map((x) => Branch.fromJson(Map<String, dynamic>.from(x))).toList()
+            : [
+                Branch(
+                  id: 'b1',
+                  name: 'Cawangan Utama',
+                  lat: (j['officeLat'] as num?)?.toDouble(),
+                  lng: (j['officeLng'] as num?)?.toDouble(),
+                  radiusM: (j['radiusM'] as num?)?.toDouble() ?? 150,
+                ),
+              ],
         requireLocation: j['requireLocation'] ?? true,
         requireSelfie: j['requireSelfie'] ?? true,
         shifts: (j['shifts'] as List? ?? []).map((x) => Shift.fromJson(Map<String, dynamic>.from(x))).toList(),
@@ -869,11 +937,13 @@ class Job {
     required this.staff,
     this.note = '',
     required this.createdAt,
+    this.branchId = '',
   });
 
   final String id;
   String date; // yyyy-mm-dd
   String title, typeId, note;
+  String branchId; // '' = main branch
   Map<String, double> staff; // empId -> commission
   final DateTime createdAt;
 
@@ -887,6 +957,7 @@ class Job {
         'staff': staff,
         'note': note,
         'createdAt': createdAt.toIso8601String(),
+        'branchId': branchId,
       };
 
   factory Job.fromJson(Map<String, dynamic> j) => Job(
@@ -897,5 +968,6 @@ class Job {
         staff: (j['staff'] as Map? ?? {}).map((k, v) => MapEntry(k as String, (v as num).toDouble())),
         note: j['note'] ?? '',
         createdAt: DateTime.parse(j['createdAt']),
+        branchId: j['branchId'] ?? '',
       );
 }
