@@ -237,7 +237,12 @@ pw.Page _payslipPage(PdfKit kit, PayslipDoc d) {
 
   // Earnings and deductions, padded to the same height so totals line up.
   final earnings = <(String, double)>[
-    (t('Gaji pokok', 'Basic salary'), l.basic),
+    (
+      l.prorated
+          ? t('Gaji pokok (${l.daysPaid}/${l.monthDays} hari)', 'Basic salary (${l.daysPaid}/${l.monthDays} days)')
+          : t('Gaji pokok', 'Basic salary'),
+      l.basic
+    ),
     if (l.allowance > 0) (t('Elaun tetap', 'Fixed allowance'), l.allowance),
     if (l.otItems.isNotEmpty)
       for (final (rate, hours, amount) in l.otItems)

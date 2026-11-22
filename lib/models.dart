@@ -76,6 +76,7 @@ class Employee {
     this.zakat = 0,
     this.skbbk = true,
     this.branchId = '',
+    this.lastDay,
     this.openingYear = 0,
     this.openingGross = 0,
     this.openingEpf = 0,
@@ -85,6 +86,10 @@ class Employee {
 
   /// The branch this employee works at ('' = the main branch).
   String branchId;
+
+  /// Last day of work (yyyy-mm-dd) for someone who has left; their final
+  /// month is paid up to this day.
+  String? lastDay;
 
   /// Pay already received this year before payroll moved to this system
   /// (from the old payroll or a previous employer). PCB needs it.
@@ -161,6 +166,7 @@ class Employee {
         'zakat': zakat,
         'skbbk': skbbk,
         'branchId': branchId,
+        'lastDay': lastDay,
         'openingYear': openingYear,
         'openingGross': openingGross,
         'openingEpf': openingEpf,
@@ -200,6 +206,7 @@ class Employee {
         zakat: (j['zakat'] ?? 0).toDouble(),
         skbbk: j['skbbk'] ?? true,
         branchId: j['branchId'] ?? '',
+        lastDay: j['lastDay'],
         openingYear: j['openingYear'] ?? 0,
         openingGross: (j['openingGross'] ?? 0).toDouble(),
         openingEpf: (j['openingEpf'] ?? 0).toDouble(),
@@ -231,7 +238,13 @@ class HrRequest {
     this.note = '',
     this.receipt,
     this.decisionNote = '',
+    this.payMonth,
   });
+
+  /// Month (yyyy-mm) the pay effect of an approved claim, overtime or unpaid
+  /// leave goes into. Normally the month of the request's date; when that
+  /// month's payroll was already finalised at approval, the next open month.
+  String? payMonth;
 
   final String id;
   final ReqKind kind;
@@ -262,6 +275,7 @@ class HrRequest {
         'kind': kind.name,
         'receipt': receipt,
         'decisionNote': decisionNote,
+        'payMonth': payMonth,
         'empId': empId,
         'createdAt': createdAt.toIso8601String(),
         'status': status.name,
@@ -297,6 +311,7 @@ class HrRequest {
         date: j['date'],
         hours: (j['hours'] ?? 0).toDouble(),
         rate: (j['rate'] ?? 1.5).toDouble(),
+        payMonth: j['payMonth'],
         note: j['note'] ?? '',
         receipt: j['receipt'],
         decisionNote: j['decisionNote'] ?? '',
@@ -507,7 +522,14 @@ class PayLine {
     this.sickUsed = 0,
     this.otItems = const [],
     this.branch = '',
+    this.daysPaid = 0,
+    this.monthDays = 0,
   });
+
+  /// For a month worked only in part (joined or left mid-month): calendar
+  /// days paid out of the days in the month. Both 0 for a full month.
+  final int daysPaid, monthDays;
+  bool get prorated => monthDays > 0 && daysPaid < monthDays;
 
   /// Branch name when the line was computed ('' for a single-branch company).
   final String branch;
@@ -585,6 +607,8 @@ class PayLine {
         'sickUsed': sickUsed,
         'otItems': [for (final (r, h, a) in otItems) {'rate': r, 'hours': h, 'amount': a}],
         'branch': branch,
+        'daysPaid': daysPaid,
+        'monthDays': monthDays,
       };
 
   factory PayLine.fromJson(Map<String, dynamic> j) {
@@ -632,6 +656,8 @@ class PayLine {
       sickEnt: d('sickEnt'),
       sickUsed: d('sickUsed'),
       branch: j['branch'] ?? '',
+      daysPaid: (j['daysPaid'] ?? 0) as int,
+      monthDays: (j['monthDays'] ?? 0) as int,
       otItems: [
         for (final x in (j['otItems'] as List? ?? const []))
           ((x['rate'] as num).toDouble(), (x['hours'] as num).toDouble(), (x['amount'] as num).toDouble()),

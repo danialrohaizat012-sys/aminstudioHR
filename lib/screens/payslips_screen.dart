@@ -131,7 +131,7 @@ class PayslipDetail extends StatelessWidget {
         Section(
           title: 'Pendapatan',
           child: Column(children: [
-            row('Gaji pokok', l.basic),
+            row(l.prorated ? 'Gaji pokok (${l.daysPaid}/${l.monthDays} hari)' : 'Gaji pokok', l.basic),
             if (l.allowance > 0) row('Elaun tetap', l.allowance),
             if (l.extraAllowance > 0) row('Elaun tambahan', l.extraAllowance),
             if (l.bonus > 0) row('Bonus', l.bonus),

@@ -41,7 +41,20 @@ class HrStore extends ChangeNotifier {
   static const lockMinutes = 5;
 
   String? currentUserId;
+  String? signedInAt; // ISO time of the last sign-in on this device
   bool loaded = false;
+
+  /// True while the device holds the example company. Resetting or wiping
+  /// data from the sign-in screen is only offered then.
+  bool isDemo = false;
+
+  /// Set when saved data could not be read; a copy was kept under
+  /// [backupKey] instead of being overwritten.
+  String? loadError;
+  String? backupKey;
+
+  /// Sign-ins on a device last this long, even if the app stays open.
+  static const sessionHours = 12;
 
   /// Appearance on this device: 'system', 'light' or 'dark'.
   String themeChoice = 'system';
@@ -99,6 +112,7 @@ class HrStore extends ChangeNotifier {
     failedPins.remove(empId);
     lockedUntil.remove(empId);
     currentUserId = empId;
+    signedInAt = now.toIso8601String();
     await _commit();
     return null;
   }
@@ -111,6 +125,7 @@ class HrStore extends ChangeNotifier {
     if (err != null) return err;
     _setPin(e, pin);
     currentUserId = empId;
+    signedInAt = now.toIso8601String();
     await _commit();
     return null;
   }
@@ -156,6 +171,7 @@ class HrStore extends ChangeNotifier {
   @visibleForTesting
   Future<void> signInForTest(String empId) async {
     currentUserId = empId;
+    signedInAt = now.toIso8601String();
     notifyListeners();
   }
 
@@ -211,11 +227,33 @@ class HrStore extends ChangeNotifier {
         return e.leaveAnnual < m.annual || e.leaveMedical < m.sick;
       }).toList();
 
-  /// Days of [type] still available after approved and pending requests.
-  double? availableLeave(String empId, String type) {
-    final b = leaveBalance(empId, type);
-    return b == null ? null : b - usedLeave(empId, type, status: ReqStatus.pending);
+  /// Days of [type] still available after approved and pending requests,
+  /// for [year] (default this year).
+  double? availableLeave(String empId, String type, {int? year}) {
+    final b = leaveBalance(empId, type, year: year);
+    return b == null ? null : b - usedLeave(empId, type, status: ReqStatus.pending, year: year);
   }
+
+  /// An existing leave request (not rejected) of [empId] overlapping the dates.
+  HrRequest? overlappingLeave(String empId, String from, String to) => requests
+      .where((r) =>
+          r.kind == ReqKind.leave &&
+          r.empId == empId &&
+          r.status != ReqStatus.rejected &&
+          r.from!.compareTo(to) <= 0 &&
+          r.to!.compareTo(from) >= 0)
+      .firstOrNull;
+
+  /// Approved half-day leave on [date]: 'am', 'pm' or null.
+  String? halfDayLeave(String empId, String date) => requests
+      .where((r) =>
+          r.kind == ReqKind.leave &&
+          r.empId == empId &&
+          r.status == ReqStatus.approved &&
+          r.halfDay != null &&
+          r.from == date)
+      .firstOrNull
+      ?.halfDay;
 
   Future<void> addHoliday(String date, String name) async {
     if (!isAdmin) return;
@@ -259,6 +297,7 @@ class HrStore extends ChangeNotifier {
 
   Future<void> signOut() async {
     currentUserId = null;
+    signedInAt = null;
     await _save();
     notifyListeners();
   }
@@ -316,8 +355,8 @@ class HrStore extends ChangeNotifier {
         _ => -1,
       };
 
-  double usedLeave(String empId, String type, {ReqStatus status = ReqStatus.approved}) {
-    final yr = '${now.year}';
+  double usedLeave(String empId, String type, {ReqStatus status = ReqStatus.approved, int? year}) {
+    final yr = '${year ?? now.year}';
     return requests
         .where((r) =>
             r.kind == ReqKind.leave &&
@@ -329,12 +368,12 @@ class HrStore extends ChangeNotifier {
   }
 
   /// Remaining days, or null for leave types without a fixed entitlement.
-  double? leaveBalance(String empId, String type) {
+  double? leaveBalance(String empId, String type, {int? year}) {
     final e = employeeById(empId);
     if (e == null) return null;
     final ent = entitlement(e, type);
     if (ent < 0) return null;
-    return ent - usedLeave(empId, type);
+    return ent - usedLeave(empId, type, year: year);
   }
 
   AttendanceRecord? attendanceOn(String empId, String date) => attendance['${empId}_$date'];
@@ -360,7 +399,9 @@ class HrStore extends ChangeNotifier {
   /// someone who came in on a day off.
   Shift _shiftOf(AttendanceRecord a) => shiftFor(a.empId, a.date) ?? settings.defaultShift;
 
-  bool isLate(AttendanceRecord a) => a.clockIn != null && a.clockIn!.compareTo(_shiftOf(a).start) > 0;
+  /// Late against the shift start, unless the morning was approved leave.
+  bool isLate(AttendanceRecord a) =>
+      a.clockIn != null && a.clockIn!.compareTo(_shiftOf(a).start) > 0 && halfDayLeave(a.empId, a.date) != 'am';
 
   Future<void> setRoster(String empId, String date, String? shiftId) async {
     if (!isAdmin) return;
@@ -480,6 +521,11 @@ class HrStore extends ChangeNotifier {
   /// Wipe the demo and start a real company with one manager, who creates a
   /// PIN at first sign-in and is then guided through setup.
   Future<void> startFresh(String managerName, String companyName) async {
+    if (!isDemo && !isAdmin) return; // real data: only a signed-in manager
+    isDemo = false;
+    branchFilter = null;
+    payslipsSeen = {};
+    toursSeen = {};
     employees = [
       Employee(
         id: 'm${_id()}',
@@ -658,7 +704,7 @@ class HrStore extends ChangeNotifier {
         r.kind == ReqKind.overtime &&
         r.empId == e.id &&
         r.status == ReqStatus.approved &&
-        (r.date ?? '').startsWith(month))) {
+        payMonthOf(r) == month)) {
       final cur = by[r.rate] ?? (0.0, 0.0);
       by[r.rate] = (cur.$1 + r.hours, cur.$2 + overtimePay(r));
     }
@@ -737,20 +783,45 @@ class HrStore extends ChangeNotifier {
     return d <= 0 ? DateTime(y, m + 1, 0) : DateTime(y, m + 1, d);
   }
 
+  /// The month a request's pay effect goes into (see [HrRequest.payMonth]).
+  String payMonthOf(HrRequest r) => r.payMonth ?? (r.date ?? r.from ?? '').padRight(7).substring(0, 7);
+
+  /// Whether [e] is paid for [month]: employed for at least one day of it.
+  bool paidIn(Employee e, String month) {
+    final p = month.split('-');
+    final first = DateTime(int.parse(p[0]), int.parse(p[1]), 1);
+    final last = DateTime(first.year, first.month + 1, 0);
+    if (e.salary <= 0 || e.joinDate.isAfter(last)) return false;
+    if (e.lastDay != null) return !parseYmd(e.lastDay!).isBefore(first);
+    return e.active;
+  }
+
+  /// Calendar days employed in [month] and the days in the month.
+  ({int paid, int days}) _daysEmployed(Employee e, String month) {
+    final p = month.split('-');
+    final first = DateTime(int.parse(p[0]), int.parse(p[1]), 1);
+    final last = DateTime(first.year, first.month + 1, 0);
+    final start = e.joinDate.isAfter(first) ? DateTime(e.joinDate.year, e.joinDate.month, e.joinDate.day) : first;
+    final endDay = e.lastDay == null ? last : parseYmd(e.lastDay!);
+    final end = endDay.isBefore(last) ? endDay : last;
+    final paid = end.isBefore(start) ? 0 : end.difference(start).inDays + 1;
+    return (paid: paid, days: last.day);
+  }
+
   PayLine computeLine(Employee e, String month) {
     final ot = round2(requests
         .where((r) =>
             r.kind == ReqKind.overtime &&
             r.empId == e.id &&
             r.status == ReqStatus.approved &&
-            (r.date ?? '').startsWith(month))
+            payMonthOf(r) == month)
         .fold(0.0, (s, r) => s + overtimePay(r)));
     final claims = round2(requests
         .where((r) =>
             r.kind == ReqKind.claim &&
             r.empId == e.id &&
             r.status == ReqStatus.approved &&
-            (r.date ?? '').startsWith(month))
+            payMonthOf(r) == month)
         .fold(0.0, (s, r) => s + r.amount));
     final unpaidDays = requests
         .where((r) =>
@@ -758,7 +829,19 @@ class HrStore extends ChangeNotifier {
             r.empId == e.id &&
             r.leaveType == 'Cuti Tanpa Gaji' &&
             r.status == ReqStatus.approved)
-        .fold(0.0, (s, r) => s + _daysInMonth(r, month));
+        .fold(0.0, (s, r) {
+      // Approved after its month closed: the whole deduction goes into the
+      // pay month. Otherwise each month takes its own days.
+      final pm = r.payMonth;
+      if (pm != null && !r.from!.startsWith(pm)) return s + (pm == month ? r.days : 0);
+      return s + _daysInMonth(r, month);
+    });
+    // Joined or left during the month: basic and fixed allowance by calendar
+    // days employed (Employment Act 1955, incomplete month).
+    final span = _daysEmployed(e, month);
+    final partial = span.paid < span.days;
+    final basic = partial ? round2(e.salary * span.paid / span.days) : e.salary;
+    final allowance = partial ? round2(e.allowance * span.paid / span.days) : e.allowance;
     final unpaid = round2(e.salary / 26 * unpaidDays);
     final adj = adjustments['${month}_${e.id}'] ?? PayAdjustment();
     final jobPay = jobCommission(e.id, month);
@@ -767,13 +850,13 @@ class HrStore extends ChangeNotifier {
             r.kind == ReqKind.overtime &&
             r.empId == e.id &&
             r.status == ReqStatus.approved &&
-            (r.date ?? '').startsWith(month))
+            payMonthOf(r) == month)
         .fold(0.0, (s, r) => s + r.hours);
 
     // Normal remuneration is paid every month (salary, fixed allowance,
     // overtime, commission); additional remuneration is one-off (bonus,
     // extra allowance). LHDN taxes them with different formulas.
-    final normal = toSen(e.salary + e.allowance + ot + adj.commission + jobPay - unpaid);
+    final normal = toSen(basic + allowance + ot + adj.commission + jobPay - unpaid);
     final additional = toSen(adj.bonus + adj.extraAllowance);
     final gross = normal + additional;
     // Overtime is not a KWSP wage; an annual bonus is not a PERKESO/SIP wage.
@@ -806,8 +889,10 @@ class HrStore extends ChangeNotifier {
       ic: e.ic,
       bank: e.bank,
       bankAcc: e.bankAcc,
-      basic: e.salary,
-      allowance: e.allowance,
+      basic: basic,
+      allowance: allowance,
+      daysPaid: partial ? span.paid : 0,
+      monthDays: partial ? span.days : 0,
       overtime: ot,
       unpaidLeave: unpaid,
       gross: toRm(gross),
@@ -856,8 +941,12 @@ class HrStore extends ChangeNotifier {
     return b.compareTo(a) < 0 ? 0 : workdays(a, b);
   }
 
+  /// Everyone paid for [month]: includes staff who left during it and
+  /// excludes anyone who has not started yet.
   List<PayLine> draftLines(String month) =>
-      staff.where((e) => e.salary > 0).map((e) => computeLine(e, month)).toList();
+      (employees.where((e) => paidIn(e, month)).toList()..sort((a, b) => a.name.compareTo(b.name)))
+          .map((e) => computeLine(e, month))
+          .toList();
 
   // ---------------------------------------------------------------- actions
   String _id() => '${now.microsecondsSinceEpoch}${math.Random().nextInt(999)}';
@@ -1027,6 +1116,7 @@ class HrStore extends ChangeNotifier {
     final e = me!;
     final d = ymd(now);
     if (attendanceOn(e.id, d)?.clockIn != null) return 'Anda sudah punch masuk hari ini.';
+    if (openRecord(e.id) != null) return 'Punch keluar syif semalam dahulu.';
     final blocked = punchBlocker(lat: lat, lng: lng, photo: photo, note: note, mocked: mocked);
     if (blocked != null) return blocked;
     attendance['${e.id}_$d'] = AttendanceRecord(
@@ -1049,9 +1139,10 @@ class HrStore extends ChangeNotifier {
       bool mocked = false,
       String? address,
       String? device}) async {
-    final rec = attendanceOn(me!.id, ymd(now));
-    if (rec == null || rec.clockIn == null) return 'Punch masuk dahulu.';
-    if (rec.clockOut != null) return 'Anda sudah punch keluar hari ini.';
+    final rec = openRecord(me!.id);
+    if (rec == null) {
+      return attendanceOn(me!.id, ymd(now))?.clockOut != null ? 'Anda sudah punch keluar hari ini.' : 'Punch masuk dahulu.';
+    }
     final blocked = punchBlocker(lat: lat, lng: lng, photo: photo, note: note, mocked: mocked);
     if (blocked != null) return blocked;
     rec.openBreak?.end = hm(now); // punching out ends any break still running
@@ -1061,10 +1152,25 @@ class HrStore extends ChangeNotifier {
     return null;
   }
 
+  /// The record someone is clocked in on: today's, or yesterday's still open
+  /// after midnight (overnight shifts), within 16 hours of clocking in.
+  AttendanceRecord? openRecord(String empId) {
+    final today = attendanceOn(empId, ymd(now));
+    if (today?.clockIn != null && today!.clockOut == null) return today;
+    final y = attendanceOn(empId, ymd(now.subtract(const Duration(days: 1))));
+    if (y?.clockIn != null && y!.clockOut == null) {
+      final p = y.date.split('-');
+      final start = DateTime(int.parse(p[0]), int.parse(p[1]), int.parse(p[2]), int.parse(y.clockIn!.substring(0, 2)),
+          int.parse(y.clockIn!.substring(3, 5)));
+      if (now.difference(start).inHours < 16) return y;
+    }
+    return null;
+  }
+
   /// Start a break (meal, prayers) while clocked in.
   Future<String?> startBreak(String label) async {
-    final rec = attendanceOn(me!.id, ymd(now));
-    if (rec?.clockIn == null || rec!.clockOut != null) return 'Punch masuk dahulu.';
+    final rec = openRecord(me!.id);
+    if (rec == null) return 'Punch masuk dahulu.';
     if (rec.openBreak != null) return 'Anda sedang berehat.';
     rec.breaks.add(BreakSession(label: label, start: hm(now)));
     await _commit();
@@ -1072,7 +1178,7 @@ class HrStore extends ChangeNotifier {
   }
 
   Future<String?> endBreak() async {
-    final rec = attendanceOn(me!.id, ymd(now));
+    final rec = openRecord(me!.id);
     final b = rec?.openBreak;
     if (b == null) return 'Tiada rehat yang sedang berjalan.';
     b.end = hm(now);
@@ -1086,22 +1192,29 @@ class HrStore extends ChangeNotifier {
   /// clock-out.
   int breakMinutes(BreakSession b, {String? until}) {
     final end = b.end ?? until ?? hm(now);
-    return math.max(0, _min(end) - _min(b.start));
+    return _span(b.start, end);
+  }
+
+  /// Minutes from [a] to [b] (HH:mm), across midnight when [b] is earlier.
+  static int _span(String a, String b) {
+    final d = _min(b) - _min(a);
+    return d >= 0 ? d : d + 24 * 60;
   }
 
   /// Minutes worked: clock-in to clock-out (or now while still clocked in
   /// today), less breaks.
   int workedMinutes(AttendanceRecord r) {
     if (r.clockIn == null) return 0;
-    final end = r.clockOut ?? (r.date == ymd(now) ? hm(now) : r.clockIn!);
-    final gross = math.max(0, _min(end) - _min(r.clockIn!));
+    final open = r.clockOut == null && identical(openRecord(r.empId), r);
+    final end = r.clockOut ?? (open ? hm(now) : r.clockIn!);
+    final gross = _span(r.clockIn!, end);
     final breaks = r.breaks.fold<int>(0, (s, b) => s + breakMinutes(b, until: end));
     return math.max(0, gross - breaks);
   }
 
   /// Minutes after the start time, or 0.
   int lateMinutes(AttendanceRecord r) =>
-      r.clockIn == null ? 0 : math.max(0, _min(r.clockIn!) - _min(_shiftOf(r).start));
+      r.clockIn == null || !isLate(r) ? 0 : math.max(0, _min(r.clockIn!) - _min(_shiftOf(r).start));
 
   /// One employee's month: days present, late (with total minutes and dates),
   /// absent, on leave, early leaves and hours worked. Counts up to today.
@@ -1145,12 +1258,19 @@ class HrStore extends ChangeNotifier {
   bool isEarlyLeave(AttendanceRecord r) {
     final sh = shiftFor(r.empId, r.date);
     if (r.clockOut == null || sh == null || sh.overnight) return false;
+    if (halfDayLeave(r.empId, r.date) == 'pm') return false;
     return r.clockOut!.compareTo(sh.end) < 0;
   }
 
   /// HR correction of a day's times. Clearing both removes the record.
-  Future<void> correctAttendance(String empId, String date, String? clockIn, String? clockOut) async {
-    if (!isAdmin) return;
+  /// Returns null on success, or why the times were refused.
+  Future<String?> correctAttendance(String empId, String date, String? clockIn, String? clockOut) async {
+    if (!isAdmin) return 'Hanya pengurus boleh membetulkan kehadiran.';
+    if (clockIn == null && clockOut != null) return 'Masukkan masa masuk.';
+    final overnight = shiftFor(empId, date)?.overnight ?? false;
+    if (clockIn != null && clockOut != null && clockOut.compareTo(clockIn) <= 0 && !overnight) {
+      return 'Masa keluar mesti selepas masa masuk.';
+    }
     final key = '${empId}_$date';
     if (clockIn == null && clockOut == null) {
       attendance.remove(key);
@@ -1163,6 +1283,7 @@ class HrStore extends ChangeNotifier {
     }
     _log('Betulkan kehadiran', '${nameOf(empId)} · $date · ${clockIn ?? '—'} → ${clockOut ?? '—'}');
     await _commit();
+    return null;
   }
 
   /// Status of one employee on one day, for the HR attendance board.
@@ -1225,16 +1346,20 @@ class HrStore extends ChangeNotifier {
     await _commit();
   }
 
-  Future<void> submitLeave({
+  /// Returns null on success, or why the request was refused.
+  Future<String?> submitLeave({
     required String type,
     required String from,
     required String to,
     String? half,
     String note = '',
   }) async {
+    if (to.compareTo(from) < 0) return 'Tarikh akhir sebelum tarikh mula.';
     final days = leaveDays(from, to, from == to ? half : null);
-    final avail = availableLeave(me!.id, type);
-    if (days <= 0 || (type == 'Cuti Tahunan' && avail != null && avail - days < 0)) return;
+    if (days <= 0) return 'Tiada hari bekerja dalam tarikh ini.';
+    if (overlappingLeave(me!.id, from, to) != null) return 'Anda sudah ada cuti yang bertindih dengan tarikh ini.';
+    final avail = availableLeave(me!.id, type, year: int.parse(from.substring(0, 4)));
+    if (type == 'Cuti Tahunan' && avail != null && avail - days < 0) return 'Baki cuti tahunan tidak mencukupi.';
     requests.add(HrRequest(
       id: _id(),
       kind: ReqKind.leave,
@@ -1248,6 +1373,7 @@ class HrStore extends ChangeNotifier {
       note: note,
     ));
     await _commit();
+    return null;
   }
 
   Future<void> submitClaim({
@@ -1306,21 +1432,39 @@ class HrStore extends ChangeNotifier {
     r.status = status;
     r.decidedAt = now;
     r.decisionNote = note.trim();
+    r.payMonth = null;
+    if (status == ReqStatus.approved && _affectsPay(r)) {
+      // Pay it in the first month that is still open.
+      var pm = payMonthOf(r);
+      while (payrun(pm) != null) {
+        pm = addMonths(pm, 1);
+      }
+      if (pm != payMonthOf(r)) r.payMonth = pm;
+    }
     _log(status == ReqStatus.approved ? 'Lulus ${r.kind.label.toLowerCase()}' : 'Tolak ${r.kind.label.toLowerCase()}',
         '${nameOf(r.empId)} · ${_reqSummary(r)}${r.decisionNote.isNotEmpty ? ' · "${r.decisionNote}"' : ''}');
     await _commit();
     return null;
   }
 
+  bool _affectsPay(HrRequest r) =>
+      r.kind == ReqKind.claim || r.kind == ReqKind.overtime || (r.kind == ReqKind.leave && r.leaveType == 'Cuti Tanpa Gaji');
+
   /// Undo a decision made by mistake (the request goes back to pending).
-  Future<void> undoDecision(String id) async {
-    if (!isAdmin) return;
+  /// Refused once the pay it affected has been finalised.
+  Future<String?> undoDecision(String id) async {
+    if (!isAdmin) return 'Hanya pengurus boleh membuat keputusan.';
     final r = requests.firstWhere((r) => r.id == id);
+    if (r.status == ReqStatus.approved && _affectsPay(r) && payrun(payMonthOf(r)) != null) {
+      return 'Sudah dibayar dalam gaji ${monthLabel(payMonthOf(r))}. Buka semula gaji itu dahulu.';
+    }
     r.status = ReqStatus.pending;
     r.decidedAt = null;
     r.decisionNote = '';
+    r.payMonth = null;
     _log('Batal keputusan ${r.kind.label.toLowerCase()}', '${nameOf(r.empId)} · ${_reqSummary(r)}');
     await _commit();
+    return null;
   }
 
   String _reqSummary(HrRequest r) => switch (r.kind) {
@@ -1340,13 +1484,24 @@ class HrStore extends ChangeNotifier {
 
   static const overtimeCapHours = 104.0;
 
-  Future<void> finalizePayroll(String month) async {
-    if (!isAdmin) return;
+  /// A finalised month later than [month] in the same year, if any. PCB of
+  /// each month depends on the months before it, so months close in order.
+  String? _laterFinalised(String month) => payruns
+      .map((p) => p.month)
+      .where((m) => m.substring(0, 4) == month.substring(0, 4) && m.compareTo(month) > 0)
+      .fold<String?>(null, (a, m) => a == null || m.compareTo(a) > 0 ? m : a);
+
+  /// Returns null on success, or why the month cannot be finalised.
+  Future<String?> finalizePayroll(String month) async {
+    if (!isAdmin) return 'Hanya pengurus boleh memuktamadkan gaji.';
+    final later = _laterFinalised(month);
+    if (later != null) return 'Gaji ${monthLabel(later)} sudah dimuktamadkan. Buka semula bulan itu dahulu supaya PCB dikira mengikut turutan.';
     payruns.removeWhere((p) => p.month == month);
     final lines = draftLines(month);
     payruns.add(PayRun(month: month, createdAt: now, lines: lines));
     _log('Muktamadkan gaji', '$month · ${lines.length} pekerja');
     await _commit();
+    return null;
   }
 
   PayAdjustment adjustmentFor(String month, String empId) =>
@@ -1404,11 +1559,15 @@ class HrStore extends ChangeNotifier {
     ]..sort((a, b) => a.name.compareTo(b.name));
   }
 
-  Future<void> reopenPayroll(String month) async {
-    if (!isAdmin) return;
+  /// Returns null on success, or why the month cannot be reopened.
+  Future<String?> reopenPayroll(String month) async {
+    if (!isAdmin) return 'Hanya pengurus boleh membuka semula gaji.';
+    final later = _laterFinalised(month);
+    if (later != null) return 'Buka semula gaji ${monthLabel(later)} dahulu (PCB bulan kemudian bergantung pada bulan ini).';
     payruns.removeWhere((p) => p.month == month);
     _log('Buka semula gaji', month);
     await _commit();
+    return null;
   }
 
   Future<void> saveEmployee(Employee e) async {
@@ -1423,6 +1582,10 @@ class HrStore extends ChangeNotifier {
         if (old.active != e.active) e.active ? 'diaktifkan semula' : 'ditanda berhenti',
       ];
       if (old.isAdmin && !e.isAdmin && old.id == me!.id) e.isAdmin = true; // cannot demote yourself
+      if (old.id == me!.id && !e.active) {
+        e.active = true; // cannot mark yourself as left (would lock the company out)
+        e.lastDay = null;
+      }
       if (old.isAdmin != e.isAdmin) changes.add(e.isAdmin ? 'dilantik pengurus' : 'akses pengurus ditarik');
       // Keep credentials and consent; the form never edits them.
       e
@@ -1457,6 +1620,8 @@ class HrStore extends ChangeNotifier {
   }
 
   Future<void> resetDemo() async {
+    if (!isDemo) return; // never wipe a real company from the sign-in screen
+    branchFilter = null;
     _seed();
     audit = [];
     adjustments = {};
@@ -1482,10 +1647,22 @@ class HrStore extends ChangeNotifier {
     } else {
       try {
         _fromJson(jsonDecode(raw));
-      } catch (_) {
+      } catch (e) {
+        // Keep the unreadable data instead of overwriting it with the demo.
+        backupKey = '${_key}_rosak_${now.toIso8601String()}';
+        await prefs.setString(backupKey!, raw);
+        loadError = 'Data dalam peranti ini tidak dapat dibaca ($e). Salinan disimpan; data contoh dimuatkan.';
         _seed();
       }
     }
+    // Sign-ins expire, and staff who have left are signed out.
+    final since = signedInAt == null ? null : DateTime.tryParse(signedInAt!);
+    if (currentUserId != null &&
+        (since == null || now.difference(since).inHours >= sessionHours || me == null || !me!.active)) {
+      currentUserId = null;
+      signedInAt = null;
+    }
+    if (branchFilter != null && !settings.branches.any((b) => b.id == branchFilter)) branchFilter = null;
     loaded = true;
     notifyListeners();
   }
@@ -1517,6 +1694,8 @@ class HrStore extends ChangeNotifier {
         'jobs': jobs.map((j) => j.toJson()).toList(),
         'adjustments': adjustments.map((k, v) => MapEntry(k, v.toJson())),
         'currentUserId': currentUserId,
+        'signedInAt': signedInAt,
+        'isDemo': isDemo,
       };
 
   void _fromJson(Map<String, dynamic> j) {
@@ -1542,6 +1721,9 @@ class HrStore extends ChangeNotifier {
     adjustments = (j['adjustments'] as Map? ?? {})
         .map((k, v) => MapEntry(k as String, PayAdjustment.fromJson(Map<String, dynamic>.from(v))));
     currentUserId = j['currentUserId'];
+    signedInAt = j['signedInAt'];
+    // Data saved before this flag: the example company has the 'admin' id.
+    isDemo = j['isDemo'] ?? employees.any((e) => e.id == 'admin');
   }
 
   /// Example company so every screen has something to show on first launch.
@@ -1552,6 +1734,7 @@ class HrStore extends ChangeNotifier {
   }
 
   void _seed() {
+    isDemo = true;
     settings = CompanySettings(shifts: [
       Shift(id: 'kahwin', name: 'Kahwin', start: '07:00', end: '23:00'),
       Shift(id: 'petang', name: 'Petang', start: '13:00', end: '22:00'),

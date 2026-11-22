@@ -103,6 +103,7 @@ class _AttendanceDetailScreenState extends State<AttendanceDetailScreen> {
 
   Future<void> _correct(BuildContext context, AttendanceRecord? rec) async {
     final store = StoreScope.of(context);
+    final messenger = ScaffoldMessenger.of(context);
     TimeOfDay? parse(String? v) =>
         v == null ? null : TimeOfDay(hour: int.parse(v.split(':')[0]), minute: int.parse(v.split(':')[1]));
     String fmt(TimeOfDay v) => '${two(v.hour)}:${two(v.minute)}';
@@ -115,7 +116,8 @@ class _AttendanceDetailScreenState extends State<AttendanceDetailScreen> {
         context: context,
         helpText: 'Masa keluar (batal = belum keluar)',
         initialTime: parse(rec?.clockOut) ?? const TimeOfDay(hour: 18, minute: 0));
-    await store.correctAttendance(widget.empId, widget.date, fmt(inT), outT == null ? null : fmt(outT));
+    final err = await store.correctAttendance(widget.empId, widget.date, fmt(inT), outT == null ? null : fmt(outT));
+    if (err != null) messenger.showSnackBar(SnackBar(content: Text(err)));
     if (mounted) setState(() {});
   }
 }

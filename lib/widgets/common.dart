@@ -528,10 +528,14 @@ class ApprovalTile extends StatelessWidget {
     }
     HapticFeedback.lightImpact();
     messenger.showSnackBar(SnackBar(
-      content: Text(
-          '${r.kind.label} $name ${s == ReqStatus.approved ? 'diluluskan' : 'ditolak'}'),
+      content: Text('${r.kind.label} $name ${s == ReqStatus.approved ? 'diluluskan' : 'ditolak'}'
+          '${r.payMonth != null ? '. Dibayar dalam gaji ${monthLabel(r.payMonth!)} (bulan asal sudah dimuktamadkan).' : ''}'),
       action: SnackBarAction(
-          label: 'Batal', onPressed: () => store.undoDecision(r.id)),
+          label: 'Batal',
+          onPressed: () async {
+            final err = await store.undoDecision(r.id);
+            if (err != null) messenger.showSnackBar(SnackBar(content: Text(err)));
+          }),
     ));
     return true;
   }

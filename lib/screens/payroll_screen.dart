@@ -149,7 +149,11 @@ class _PayrollScreenState extends State<PayrollScreen> {
         else
           OutlinedButton(
             style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50)),
-            onPressed: () => store.reopenPayroll(month),
+            onPressed: () async {
+              final messenger = ScaffoldMessenger.of(context);
+              final err = await store.reopenPayroll(month);
+              messenger.showSnackBar(SnackBar(content: Text(err ?? 'Gaji ${monthLabel(month)} dibuka semula sebagai draf')));
+            },
             child: const Text('Buka semula sebagai draf'),
           ),
         Text(
@@ -177,7 +181,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
       ),
     );
     if (ok != true) return;
-    await store.finalizePayroll(month);
-    messenger.showSnackBar(SnackBar(content: Text('Gaji ${monthLabel(month)} dimuktamadkan')));
+    final err = await store.finalizePayroll(month);
+    messenger.showSnackBar(SnackBar(content: Text(err ?? 'Gaji ${monthLabel(month)} dimuktamadkan')));
   }
 }

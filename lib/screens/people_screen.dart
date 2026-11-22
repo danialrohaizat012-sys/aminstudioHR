@@ -324,6 +324,7 @@ class _EmployeeFormState extends State<EmployeeForm> {
   late int taxCategory;
   late bool skbbk;
   late String branchId;
+  String? lastDay;
 
   @override
   void initState() {
@@ -355,6 +356,7 @@ class _EmployeeFormState extends State<EmployeeForm> {
     };
     taxCategory = e?.taxCategory ?? 1;
     branchId = e?.branchId ?? '';
+    lastDay = e?.lastDay;
     skbbk = e?.skbbk ?? true;
     join = e?.joinDate ?? DateTime.now();
     active = e?.active ?? true;
@@ -533,9 +535,18 @@ class _EmployeeFormState extends State<EmployeeForm> {
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: active,
-              onChanged: (v) => setState(() => active = v),
+              onChanged: (v) => setState(() {
+                active = v;
+                if (v) lastDay = null;
+              }),
               title: const Text('Masih bekerja'),
               subtitle: const Text('Matikan untuk pekerja yang sudah berhenti'),
+            ),
+          if (editing && !active)
+            _OptionalDate(
+              label: 'Hari terakhir bekerja (gaji akhir dikira hingga tarikh ini)',
+              value: lastDay,
+              onChanged: (v) => setState(() => lastDay = v),
             ),
           const SizedBox(height: 12),
           FilledButton(
@@ -571,6 +582,7 @@ class _EmployeeFormState extends State<EmployeeForm> {
                 zakat: _money('zakat'),
                 skbbk: skbbk,
                 branchId: branchId.isEmpty ? store.settings.branches.first.id : branchId,
+                lastDay: active ? null : (lastDay ?? ymd(store.now)),
                 openingYear: DateTime.now().year,
                 openingGross: _money('openGross'),
                 openingEpf: _money('openEpf'),

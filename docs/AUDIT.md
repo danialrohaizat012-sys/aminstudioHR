@@ -109,3 +109,42 @@ Kebanyakan sumber ialah blog vendor; dakwaan produk tidak disahkan secara bebas.
 - Semua perkara R1–R5 dalam audit pertama (backend, liveness, CSP, pengekalan data).
 - PCB untuk bonus menggunakan kaedah bulanan ringkas; kaedah saraan tambahan LHDN memberi nilai berbeza.
 - Potongan gaji untuk hari tiada rekod tidak dibuat secara automatik (keputusan HR).
+
+# Audit ke-3: logik sistem dan aliran penuh (22 November 2026)
+
+Skop: semua logik dalam `HrStore` (sesi, PIN, cuti, kehadiran, roster, syif, gaji, PCB, job, cawangan, simpanan data) dan aliran skrin pekerja dan pengurus. Setiap pembetulan ada ujian regresi dalam `test/audit_test.dart`.
+
+## Dibaiki
+
+| # | Penemuan | Kesan | Keterukan | Pembetulan |
+|---|---|---|---|---|
+| L1 | Butang "Set semula data demo" dan "Mula syarikat baharu" di skrin log masuk boleh ditekan sesiapa tanpa PIN | Staf boleh memadam semua data syarikat sebenar | Kritikal | Butang hanya muncul semasa data demo; `resetDemo` dan `startFresh` ditolak dalam store bila data sebenar |
+| L2 | Pekerja yang mula bekerja pertengahan bulan dibayar gaji sebulan penuh; yang belum mula (tarikh akan datang) juga dibayar | Terlebih bayar gaji, KWSP dan PCB salah | Tinggi | Gaji pokok dan elaun tetap dikira ikut hari kalendar bekerja (Akta Kerja, bulan tidak lengkap); slip menunjuk "Gaji pokok (15/30 hari)" |
+| L3 | Pekerja yang berhenti hilang terus dari gaji; gaji akhir tidak dikira | Gaji akhir tidak dibayar | Tinggi | Medan "Hari terakhir bekerja"; gaji akhir dikira hingga tarikh itu |
+| L4 | Tuntutan, OT atau cuti tanpa gaji yang diluluskan selepas bulannya dimuktamadkan tidak pernah dibayar atau dipotong | Pekerja tidak dibayar balik | Tinggi | Dibayar dalam bulan pertama yang masih terbuka (`payMonth`); pengurus dimaklumkan; batal keputusan disekat bila sudah dibayar |
+| L5 | Bulan boleh dimuktamad atau dibuka semula tidak mengikut turutan | PCB bulan kemudian dikira dengan sejarah yang salah | Tinggi | Mesti ikut turutan dalam tahun yang sama; mesej menerangkan bulan mana perlu dibuka dahulu |
+| L6 | Data dalam peranti yang rosak diganti senyap dengan data demo | Kehilangan data | Tinggi | Salinan data rosak disimpan dan amaran dipapar di skrin log masuk |
+| L7 | Syif melepasi tengah malam (cth. 18:00–02:00) tidak boleh punch keluar selepas 12 malam; jam kerja jadi 0 | Rekod kehadiran tidak lengkap | Sederhana | Rekod semalam yang masih terbuka digunakan (hingga 16 jam); jam dan rehat dikira merentas tengah malam |
+| L8 | Cuti separuh hari pagi ditanda lewat; cuti petang ditanda balik awal | Ringkasan lewat salah | Sederhana | Diambil kira dalam `isLate`, `lateMinutes` dan `isEarlyLeave` |
+| L9 | Cuti bertindih hanya diberi amaran, masih boleh dihantar | Hari cuti dikira dua kali | Sederhana | Disekat di borang dan dalam store |
+| L10 | Cuti tahun hadapan disemak dengan baki tahun ini | Baki salah sekitar Disember | Sederhana | Baki dikira ikut tahun tarikh cuti |
+| L11 | Log masuk kekal tanpa had masa bila app dibuka semula; pekerja yang sudah berhenti kekal log masuk | Akses tanpa kebenaran pada peranti kongsi | Sederhana | Sesi tamat selepas 12 jam; pekerja tidak aktif dilog keluar |
+| L12 | Pembetulan kehadiran menerima masa keluar sebelum masa masuk | Rekod tidak masuk akal | Rendah | Ditolak (kecuali syif malam) |
+| L13 | Pengurus boleh menanda diri sendiri sebagai berhenti | Syarikat tanpa pengurus | Rendah | Disekat |
+| L14 | Penapis cawangan boleh merujuk cawangan yang sudah dipadam selepas set semula | Senarai kosong | Rendah | Penapis dikosongkan |
+
+## Disemak dan betul
+
+- PIN: hash bergaram, kunci 5 cubaan, PIN lemah ditolak; tindakan pengurus disemak dalam store.
+- Kelulusan: tidak boleh lulus permohonan sendiri; keputusan berganda ditolak.
+- KWSP, PERKESO, SKBBK, SIP dan PCB: ikut jadual dan spesifikasi rasmi, diuji dengan contoh LHDN (audit gaji sebelum ini).
+- Job: tidak boleh diubah selepas gaji bulannya dimuktamadkan.
+- Cawangan: punch disemak dengan cawangan terdekat; staf dan job dipindah bila cawangan dipadam.
+
+## Masih terbuka (perlu keputusan atau backend)
+
+1. **Data hanya dalam peranti.** Setiap telefon ada salinan sendiri; pengurus tidak nampak punch dan permohonan dari telefon pekerja. Perlu backend (Cloudflare D1) sebelum guna sebenar.
+2. **Hanya seorang pengurus**: permohonan pengurus sendiri tidak boleh diluluskan (perlu pengurus kedua, atau peraturan "pemilik lulus sendiri").
+3. **Hari cuti dikira ikut hari kedai buka**, bukan roster individu (staf yang bekerja hari Jumaat ikut roster tidak ditolak cuti pada hari itu).
+4. **Cuti merentas tahun** (cth. 30 Dis hingga 2 Jan) dikira dalam tahun tarikh mula.
+5. **PIN 6 digit** hanya selamat dengan had cubaan; bila backend ada, semakan PIN perlu di pelayan.

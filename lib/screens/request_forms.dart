@@ -107,11 +107,10 @@ class _LeaveFormState extends State<_LeaveForm> {
     final sameDay = ymd(from) == ymd(to);
     final days = store.leaveDays(ymd(from), ymd(to), sameDay ? half : null);
     // Pending requests already hold days, so count them against the balance.
-    final bal = store.availableLeave(me.id, type);
+    final bal = store.availableLeave(me.id, type, year: from.year);
     final after = bal == null ? null : bal - days;
-    final overlap = store.requestsOf(me.id, ReqKind.leave).any((r) =>
-        r.status != ReqStatus.rejected && r.from!.compareTo(ymd(to)) <= 0 && r.to!.compareTo(ymd(from)) >= 0);
-    final blocked = days == 0 || (type == 'Cuti Tahunan' && after != null && after < 0);
+    final overlap = store.overlappingLeave(me.id, ymd(from), ymd(to)) != null;
+    final blocked = days == 0 || overlap || (type == 'Cuti Tahunan' && after != null && after < 0);
     final t = Theme.of(context).textTheme;
 
     return _FormFrame(
@@ -173,7 +172,7 @@ class _LeaveFormState extends State<_LeaveForm> {
             Text(days == 0 ? 'Tiada hari bekerja dalam tarikh ini' : '${daysLabel(days)} bekerja',
                 style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
             if (after != null)
-              Text('Baki $type selepas ini: ${daysLabel(after)}',
+              Text('Baki $type ${from.year} selepas ini: ${daysLabel(after)}',
                   style: t.bodySmall?.copyWith(color: after < 0 ? statusColors(context, 'bad').fg : null)),
             if (overlap)
               Text('Anda sudah ada cuti yang bertindih dengan tarikh ini.',
@@ -189,8 +188,13 @@ class _LeaveFormState extends State<_LeaveForm> {
                 setState(() => saving = true);
                 final nav = Navigator.of(context);
                 final messenger = ScaffoldMessenger.of(context);
-                await store.submitLeave(
+                final err = await store.submitLeave(
                     type: type, from: ymd(from), to: ymd(to), half: sameDay ? half : null, note: note.text.trim());
+                if (err != null) {
+                  setState(() => saving = false);
+                  messenger.showSnackBar(SnackBar(content: Text(err)));
+                  return;
+                }
                 nav.pop();
                 messenger.showSnackBar(const SnackBar(content: Text('Permohonan cuti dihantar')));
               },

@@ -36,13 +36,22 @@ class LoginScreen extends StatelessWidget {
                     style:
                         t.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
                 const SizedBox(height: 4),
+                if (store.loadError != null)
+                  Card(
+                    color: Theme.of(context).colorScheme.errorContainer,
+                    child: Padding(padding: const EdgeInsets.all(12), child: Text(store.loadError!)),
+                  ),
                 Text(
-                    'Versi demo: pilih akaun dan masukkan PIN demo ${HrStore.demoPin}. Tukar PIN di Profil selepas log masuk.',
+                    store.isDemo
+                        ? 'Versi demo: pilih akaun dan masukkan PIN demo ${HrStore.demoPin}. Tukar PIN di Profil selepas log masuk.'
+                        : 'Pilih nama anda dan masukkan PIN 6 digit.',
                     style: t.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
                 const SizedBox(height: 16),
                 _group(context, 'Pengurus HR', admins),
                 const SizedBox(height: 12),
                 _group(context, 'Pekerja', staff),
+                // Wiping data is only offered while the device holds the demo.
+                if (store.isDemo) ...[
                 const SizedBox(height: 24),
                 Center(
                   child: TextButton(
@@ -77,6 +86,7 @@ class LoginScreen extends StatelessWidget {
                     onPressed: () => _startFresh(context),
                   ),
                 ),
+                ],
               ],
             ),
           ),

@@ -99,8 +99,10 @@ class _Inbox extends StatelessWidget {
     for (final r in items) {
       if (await store.decide(r.id, ReqStatus.approved) == null) done.add(r.id);
     }
+    final late = items.where((r) => done.contains(r.id) && r.payMonth != null).length;
     messenger.showSnackBar(SnackBar(
-      content: Text('${done.length} tuntutan diluluskan'),
+      content: Text('${done.length} tuntutan diluluskan'
+          '${late > 0 ? '; $late akan dibayar dalam gaji bulan berikutnya (bulan asal sudah dimuktamadkan)' : ''}'),
       action: SnackBarAction(
         label: 'Batal',
         onPressed: () async {

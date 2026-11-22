@@ -292,7 +292,7 @@ class _PunchCardState extends State<PunchCard> {
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     final now = store.now;
-    final rec = store.attendanceOn(store.me!.id, ymd(now));
+    final rec = store.openRecord(store.me!.id) ?? store.attendanceOn(store.me!.id, ymd(now));
     final t = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
     final late = rec != null && store.isLate(rec);
@@ -441,7 +441,7 @@ class _PunchCardState extends State<PunchCard> {
   Future<void> _endBreak(BuildContext context) async {
     final store = StoreScope.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    final b = store.attendanceOn(store.me!.id, ymd(store.now))?.openBreak;
+    final b = store.openRecord(store.me!.id)?.openBreak;
     final err = await store.endBreak();
     messenger.showSnackBar(SnackBar(
         content: Text(err ??
