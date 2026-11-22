@@ -169,6 +169,8 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   late final TextEditingController name;
+  late final Map<String, TextEditingController> co;
+  late int payDay;
   late TimeOfDay start, end;
   late Set<int> weekend;
   bool _ready = false;
@@ -182,6 +184,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _ready = true;
     final s = StoreScope.of(context).settings;
     name = TextEditingController(text: s.name);
+    co = {
+      'regNo': TextEditingController(text: s.regNo),
+      'address': TextEditingController(text: s.address),
+      'phone': TextEditingController(text: s.phone),
+      'email': TextEditingController(text: s.email),
+      'epfNo': TextEditingController(text: s.epfNo),
+      'socsoNo': TextEditingController(text: s.socsoNo),
+      'taxNo': TextEditingController(text: s.taxNo),
+    };
+    payDay = s.payDay;
     final p = s.startTime.split(':');
     start = TimeOfDay(hour: int.parse(p[0]), minute: int.parse(p[1]));
     final q = s.endTime.split(':');
@@ -192,6 +204,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void dispose() {
     name.dispose();
+    for (final x in co.values) {
+      x.dispose();
+    }
     super.dispose();
   }
 
@@ -211,6 +226,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
       appBar: AppBar(title: const Text('Tetapan syarikat')),
       body: PageList(children: [
         TextField(controller: name, decoration: const InputDecoration(labelText: 'Nama syarikat')),
+        heading('Maklumat pada slip gaji'),
+        Text('Slip gaji yang lengkap lebih diyakini bank untuk permohonan pinjaman.',
+            style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+        TextField(controller: co['regNo'], decoration: const InputDecoration(labelText: 'No. pendaftaran SSM', hintText: '202301012345 (1501234-X)')),
+        TextField(controller: co['address'], maxLines: 2, decoration: const InputDecoration(labelText: 'Alamat perniagaan')),
+        Row(children: [
+          Expanded(child: TextField(controller: co['phone'], keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Telefon'))),
+          const SizedBox(width: 12),
+          Expanded(child: TextField(controller: co['email'], keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Emel'))),
+        ]),
+        TextField(controller: co['epfNo'], decoration: const InputDecoration(labelText: 'No. majikan KWSP')),
+        TextField(controller: co['socsoNo'], decoration: const InputDecoration(labelText: 'No. majikan PERKESO')),
+        TextField(controller: co['taxNo'], decoration: const InputDecoration(labelText: 'No. majikan LHDN (No. E)')),
+        DropdownButtonFormField<int>(
+          initialValue: payDay,
+          decoration: const InputDecoration(labelText: 'Tarikh gaji dibayar', helperText: 'Akta Kerja: selewat-lewatnya hari ke-7 selepas bulan gaji'),
+          items: [
+            const DropdownMenuItem(value: 0, child: Text('Hari terakhir bulan gaji')),
+            for (var d = 1; d <= 7; d++) DropdownMenuItem(value: d, child: Text('$d haribulan bulan berikutnya')),
+          ],
+          onChanged: (v) => setState(() => payDay = v ?? 0),
+        ),
         heading('Waktu kerja'),
         Card(
           clipBehavior: Clip.antiAlias,
@@ -301,6 +338,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           onPressed: () async {
             final st = store.settings
               ..name = name.text.trim()
+              ..regNo = co['regNo']!.text.trim()
+              ..address = co['address']!.text.trim()
+              ..phone = co['phone']!.text.trim()
+              ..email = co['email']!.text.trim()
+              ..epfNo = co['epfNo']!.text.trim()
+              ..socsoNo = co['socsoNo']!.text.trim()
+              ..taxNo = co['taxNo']!.text.trim()
+              ..payDay = payDay
               ..startTime = '${two(start.hour)}:${two(start.minute)}'
               ..endTime = '${two(end.hour)}:${two(end.minute)}'
               ..weekendDays = (weekend.toList()..sort());

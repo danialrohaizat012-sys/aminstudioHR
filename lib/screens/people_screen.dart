@@ -308,6 +308,8 @@ class _EmployeeFormState extends State<EmployeeForm> {
   late bool active;
   String? probation, contract;
   late bool manager;
+  late int taxCategory;
+  late bool skbbk;
 
   @override
   void initState() {
@@ -326,7 +328,19 @@ class _EmployeeFormState extends State<EmployeeForm> {
       'bankAcc': TextEditingController(text: e?.bankAcc ?? ''),
       'leaveAnnual': TextEditingController(text: '${e?.leaveAnnual ?? 8}'),
       'leaveMedical': TextEditingController(text: '${e?.leaveMedical ?? 14}'),
+      'staffNo': TextEditingController(text: e?.staffNo ?? ''),
+      'epfNo': TextEditingController(text: e?.epfNo ?? ''),
+      'socsoNo': TextEditingController(text: e?.socsoNo ?? ''),
+      'taxNo': TextEditingController(text: e?.taxNo ?? ''),
+      'children': TextEditingController(text: '${e?.children ?? 0}'),
+      'zakat': TextEditingController(text: e == null || e.zakat == 0 ? '' : e.zakat.toStringAsFixed(2)),
+      'openGross': TextEditingController(text: _opening(e, e?.openingGross)),
+      'openEpf': TextEditingController(text: _opening(e, e?.openingEpf)),
+      'openPcb': TextEditingController(text: _opening(e, e?.openingPcb)),
+      'openZakat': TextEditingController(text: _opening(e, e?.openingZakat)),
     };
+    taxCategory = e?.taxCategory ?? 1;
+    skbbk = e?.skbbk ?? true;
     join = e?.joinDate ?? DateTime.now();
     active = e?.active ?? true;
     probation = e?.probationEnd ??
@@ -334,6 +348,11 @@ class _EmployeeFormState extends State<EmployeeForm> {
     contract = e?.contractEnd;
     manager = e?.isAdmin ?? false;
   }
+
+  static String _opening(Employee? e, double? v) =>
+      e == null || e.openingYear != DateTime.now().year || (v ?? 0) == 0 ? '' : v!.toStringAsFixed(2);
+
+  double _money(String k) => double.tryParse(c[k]!.text.replaceAll(',', '').trim()) ?? 0;
 
   @override
   void dispose() {
@@ -425,6 +444,57 @@ class _EmployeeFormState extends State<EmployeeForm> {
           field('phone', 'Telefon', type: TextInputType.phone),
           field('bank', 'Bank'),
           field('bankAcc', 'No. akaun bank'),
+          const SizedBox(height: 8),
+          Text('KWSP, PERKESO & cukai', style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+          Text('Dicetak pada slip gaji. Bank memerlukan maklumat ini untuk permohonan pinjaman.', style: t.bodySmall),
+          const SizedBox(height: 12),
+          field('staffNo', 'No. pekerja'),
+          Row(children: [
+            Expanded(child: field('epfNo', 'No. KWSP')),
+            const SizedBox(width: 12),
+            Expanded(child: field('socsoNo', 'No. PERKESO')),
+          ]),
+          Text('No. PERKESO kosong = guna No. KP.', style: t.bodySmall),
+          const SizedBox(height: 12),
+          field('taxNo', 'No. cukai pendapatan (contoh: IG 12345678090)'),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: DropdownButtonFormField<int>(
+              initialValue: taxCategory,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Kategori PCB (Borang TP3 / maklumat pekerja)'),
+              items: const [
+                DropdownMenuItem(value: 1, child: Text('1 · Bujang')),
+                DropdownMenuItem(value: 2, child: Text('2 · Berkahwin, pasangan tidak bekerja')),
+                DropdownMenuItem(value: 3, child: Text('3 · Berkahwin, pasangan bekerja / balu / duda / bercerai')),
+              ],
+              onChanged: (v) => setState(() => taxCategory = v ?? 1),
+            ),
+          ),
+          if (taxCategory != 1) field('children', 'Bilangan anak layak pelepasan', type: TextInputType.number),
+          field('zakat', 'Zakat potongan gaji sebulan (jika ada)', type: money, prefix: 'RM '),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: skbbk,
+            onChanged: (v) => setState(() => skbbk = v),
+            title: const Text('PERKESO LINDUNG 24 Jam (SKBBK)'),
+            subtitle: const Text('0.75% gaji, dibayar pekerja. Matikan hanya jika PERKESO sudah meluluskan permohonan tarik diri pekerja.'),
+          ),
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: Text('Pendapatan awal tahun ${DateTime.now().year}'),
+            subtitle: const Text('Isi jika sistem mula digunakan pertengahan tahun, supaya PCB tepat'),
+            childrenPadding: const EdgeInsets.only(top: 8),
+            children: [
+              Text('Jumlah dari slip gaji lama tahun ini (sebelum bulan pertama dalam sistem), termasuk majikan terdahulu.',
+                  style: t.bodySmall),
+              const SizedBox(height: 12),
+              field('openGross', 'Saraan kasar terkumpul', type: money, prefix: 'RM '),
+              field('openEpf', 'KWSP pekerja terkumpul', type: money, prefix: 'RM '),
+              field('openPcb', 'PCB terkumpul', type: money, prefix: 'RM '),
+              field('openZakat', 'Zakat terkumpul', type: money, prefix: 'RM '),
+            ],
+          ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             value: manager,
@@ -467,6 +537,19 @@ class _EmployeeFormState extends State<EmployeeForm> {
                 active: active,
                 probationEnd: probation,
                 contractEnd: contract,
+                staffNo: c['staffNo']!.text.trim(),
+                epfNo: c['epfNo']!.text.trim(),
+                socsoNo: c['socsoNo']!.text.trim(),
+                taxNo: c['taxNo']!.text.trim(),
+                taxCategory: taxCategory,
+                children: taxCategory == 1 ? 0 : (int.tryParse(c['children']!.text) ?? 0).clamp(0, 99),
+                zakat: _money('zakat'),
+                skbbk: skbbk,
+                openingYear: DateTime.now().year,
+                openingGross: _money('openGross'),
+                openingEpf: _money('openEpf'),
+                openingPcb: _money('openPcb'),
+                openingZakat: _money('openZakat'),
               );
               final nav = Navigator.of(context);
               final messenger = ScaffoldMessenger.of(context);

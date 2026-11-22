@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 
 import '../format.dart';
@@ -90,8 +93,7 @@ class PayslipDetail extends StatelessWidget {
         IconButton(
           tooltip: 'Muat turun PDF',
           icon: const Icon(Icons.picture_as_pdf_outlined),
-          onPressed: () async => sharePdf(await payslipPdf(store.settings.name, month, l),
-              'slip-gaji-${l.name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-')}-$month.pdf'),
+          onPressed: () => downloadPayslip(context, month, l, draft: draft),
         ),
       ]),
       body: PageList(children: [
@@ -116,7 +118,7 @@ class PayslipDetail extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             child: Row(children: [
               Expanded(child: Text('Gaji bersih', style: t.titleMedium?.copyWith(color: cs.onPrimaryContainer))),
-              Text(rm(l.net),
+              Text(rm(l.gross - l.deductions),
                   style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w800, color: cs.onPrimaryContainer, letterSpacing: -.5)),
             ]),
           ),
@@ -139,17 +141,27 @@ class PayslipDetail extends StatelessWidget {
         Section(
           title: 'Potongan',
           child: Column(children: [
-            row('KWSP (11%)', l.epfEe),
+            row('KWSP', l.epfEe),
             row('PERKESO', l.socsoEe),
+            if (l.skbbkEe > 0) row('PERKESO LINDUNG 24 Jam (SKBBK)', l.skbbkEe),
             row('SIP', l.eisEe),
-            row('PCB / MTD', l.pcb),
+            row('PCB / Potongan cukai bulanan', l.pcb),
+            if (l.zakat > 0) row('Zakat', l.zakat),
             if (l.otherDeduction > 0)
               row('Potongan lain${l.adjustNote.isNotEmpty ? ' (${l.adjustNote})' : ''}', l.otherDeduction),
             const Divider(height: 16),
             row('Jumlah potongan', l.deductions, bold: true),
           ]),
         ),
-        if (l.claims > 0) Section(title: 'Bayaran balik', child: row('Tuntutan diluluskan', l.claims)),
+        if (l.claims > 0)
+          Section(
+            title: 'Bayaran balik',
+            child: Column(children: [
+              row('Tuntutan diluluskan', l.claims),
+              const Divider(height: 16),
+              row('Jumlah dikreditkan ke bank', l.net, bold: true),
+            ]),
+          ),
         if (draft && store.isAdmin && emp != null)
           OutlinedButton.icon(
             style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
@@ -165,12 +177,58 @@ class PayslipDetail extends StatelessWidget {
             row('SIP', l.eisEr),
           ]),
         ),
+        Builder(builder: (context) {
+          final y = store.yearToDate(l.empId, month, current: l);
+          return Section(
+            title: 'Terkumpul ${month.substring(0, 4)}',
+            child: Column(children: [
+              row('Pendapatan kasar', y.gross),
+              row('KWSP', y.epf),
+              row('PERKESO', y.socso),
+              row('SIP', y.eis),
+              row('PCB', y.pcb),
+              if (y.zakat > 0) row('Zakat', y.zakat),
+            ]),
+          );
+        }),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+          onPressed: () => downloadPayslip(context, month, l, draft: draft),
+          icon: const Icon(Icons.picture_as_pdf_outlined),
+          label: const Text('Muat turun slip gaji (PDF)'),
+        ),
         Text(
-          'Kiraan KWSP, PERKESO, SIP dan PCB ialah anggaran. Semak dengan jadual rasmi dan Kalkulator PCB LHDN.',
+          'Dikira ikut Jadual Ketiga KWSP, jadual caruman PERKESO dan SIP, dan Spesifikasi PCB LHDN 2026.',
           style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant),
         ),
       ]),
     );
+  }
+}
+
+/// Builds the official A4 payslip and shares / downloads it.
+Future<void> downloadPayslip(BuildContext context, String month, PayLine l, {bool draft = false}) async {
+  final store = StoreScope.of(context);
+  final messenger = ScaffoldMessenger.of(context);
+  Uint8List? logo;
+  try {
+    logo = (await rootBundle.load('assets/brand/logo_mark.png')).buffer.asUint8List();
+  } catch (_) {}
+  final bytes = await payslipPdf(PayslipDoc(
+    company: store.settings,
+    month: month,
+    line: l,
+    ytd: store.yearToDate(l.empId, month, current: l),
+    payDate: store.payDateFor(month),
+    generatedAt: store.now,
+    logo: logo,
+    draft: draft,
+  ));
+  final name = l.name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-');
+  try {
+    await sharePdf(bytes, 'slip-gaji-$name-$month.pdf');
+  } catch (e) {
+    messenger.showSnackBar(SnackBar(content: Text('PDF tidak dapat dibuka: $e')));
   }
 }
 

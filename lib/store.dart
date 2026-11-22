@@ -556,6 +556,87 @@ class HrStore extends ChangeNotifier {
     return round2(hourlyOrp(e.salary) * r.rate * r.hours);
   }
 
+  /// Pay, KWSP, PCB and zakat from finalised months earlier in the same
+  /// year, plus any opening balance entered for this employee.
+  MtdHistory _mtdHistory(Employee e, String month) {
+    final year = month.substring(0, 4);
+    var gross = 0, epf = 0, pcb = 0, zakat = 0;
+    for (final run in payruns) {
+      if (!run.month.startsWith(year) || run.month.compareTo(month) >= 0) continue;
+      for (final l in run.lines.where((l) => l.empId == e.id)) {
+        gross += toSen(l.gross);
+        epf += toSen(l.epfEe);
+        pcb += toSen(l.pcb);
+        zakat += toSen(l.zakat);
+      }
+    }
+    if ('${e.openingYear}' == year) {
+      gross += toSen(e.openingGross);
+      epf += toSen(e.openingEpf);
+      pcb += toSen(e.openingPcb);
+      zakat += toSen(e.openingZakat);
+    }
+    return MtdHistory(gross: gross, epf: epf, mtd: pcb, zakat: zakat);
+  }
+
+  /// Year-to-date totals up to and including [month], for the payslip.
+  ({double gross, double epf, double socso, double eis, double pcb, double zakat}) yearToDate(String empId, String month,
+      {PayLine? current}) {
+    final year = month.substring(0, 4);
+    var g = 0.0, ep = 0.0, so = 0.0, ei = 0.0, p = 0.0, z = 0.0;
+    void add(PayLine l) {
+      g += l.gross;
+      ep += l.epfEe;
+      so += l.socsoEe + l.skbbkEe;
+      ei += l.eisEe;
+      p += l.pcb;
+      z += l.zakat;
+    }
+
+    for (final run in payruns) {
+      if (!run.month.startsWith(year) || run.month.compareTo(month) > 0) continue;
+      if (run.month == month && current != null) continue;
+      for (final l in run.lines.where((l) => l.empId == empId)) {
+        add(l);
+      }
+    }
+    if (current != null) add(current);
+    final e = employeeById(empId);
+    if (e != null && '${e.openingYear}' == year) {
+      g += e.openingGross;
+      ep += e.openingEpf;
+      p += e.openingPcb;
+      z += e.openingZakat;
+    }
+    return (gross: round2(g), epf: round2(ep), socso: round2(so), eis: round2(ei), pcb: round2(p), zakat: round2(z));
+  }
+
+  /// Employees whose PCB for [month] lacks earlier pay this year: months
+  /// they worked here that are neither finalised in the system nor covered
+  /// by an opening balance.
+  List<Employee> missingPayHistory(String month) {
+    final year = int.parse(month.substring(0, 4)), m = int.parse(month.substring(5));
+    return activeEmployees.where((e) {
+      if (e.salary <= 0 || e.openingYear == year) return false;
+      final from = e.joinDate.year < year ? 1 : (e.joinDate.year == year ? e.joinDate.month : 13);
+      for (var k = from; k < m; k++) {
+        final key = '$year-${two(k)}';
+        final run = payrun(key);
+        if (run == null || !run.lines.any((l) => l.empId == e.id)) return true;
+      }
+      return false;
+    }).toList();
+  }
+
+  /// Salary payment date for [month]: the set day of the following month
+  /// (the Employment Act allows up to the 7th), or the month's last day.
+  DateTime payDateFor(String month) {
+    final p = month.split('-');
+    final y = int.parse(p[0]), m = int.parse(p[1]);
+    final d = settings.payDay;
+    return d <= 0 ? DateTime(y, m + 1, 0) : DateTime(y, m + 1, d);
+  }
+
   PayLine computeLine(Employee e, String month) {
     final ot = round2(requests
         .where((r) =>
@@ -580,13 +661,44 @@ class HrStore extends ChangeNotifier {
         .fold(0.0, (s, r) => s + _daysInMonth(r, month));
     final unpaid = round2(e.salary / 26 * unpaidDays);
     final adj = adjustments['${month}_${e.id}'] ?? PayAdjustment();
-    // Bonus and commission are treated as part of this month's wages for EPF,
-    // SOCSO, EIS and the simplified PCB.
     final jobPay = jobCommission(e.id, month);
-    final gross =
-        round2(e.salary + e.allowance + ot + adj.bonus + adj.commission + adj.extraAllowance + jobPay - unpaid);
-    final st = statutory(gross);
-    final ded = st.epfEe + st.socsoEe + st.eisEe + st.pcb;
+    final otHours = requests
+        .where((r) =>
+            r.kind == ReqKind.overtime &&
+            r.empId == e.id &&
+            r.status == ReqStatus.approved &&
+            (r.date ?? '').startsWith(month))
+        .fold(0.0, (s, r) => s + r.hours);
+
+    // Normal remuneration is paid every month (salary, fixed allowance,
+    // overtime, commission); additional remuneration is one-off (bonus,
+    // extra allowance). LHDN taxes them with different formulas.
+    final normal = toSen(e.salary + e.allowance + ot + adj.commission + jobPay - unpaid);
+    final additional = toSen(adj.bonus + adj.extraAllowance);
+    final gross = normal + additional;
+    // Overtime is not a KWSP wage; an annual bonus is not a PERKESO/SIP wage.
+    final epfWage = gross - toSen(ot);
+    final socsoWage = gross - toSen(adj.bonus);
+    final old = sixtyOrOlderFor(e.birthDate, month);
+
+    final epf = epfSen(epfWage, age60: old, bonus: toSen(adj.bonus));
+    final epfOnNormal = epfSen(epfWage - additional, age60: old).ee;
+    final socso = socsoSen(socsoWage, age60: old);
+    final eis = eisSen(socsoWage, age60: old);
+    final skbbk = e.skbbk ? skbbkSen(socsoWage, month) : 0;
+    final zakat = toSen(e.zakat);
+    final tax = mtd(
+      month: int.parse(month.substring(5)),
+      normal: normal,
+      epfNormal: epfOnNormal,
+      additional: additional,
+      epfAdditional: math.max(0, epf.ee - epfOnNormal),
+      category: e.taxCategory,
+      children: e.children,
+      zakat: zakat,
+      history: _mtdHistory(e, month),
+    );
+    final ded = epf.ee + socso.ee + skbbk + eis.ee + tax.net + zakat + toSen(adj.otherDeduction);
     return PayLine(
       empId: e.id,
       name: e.name,
@@ -598,22 +710,32 @@ class HrStore extends ChangeNotifier {
       allowance: e.allowance,
       overtime: ot,
       unpaidLeave: unpaid,
-      gross: gross,
-      epfEe: st.epfEe,
-      epfEr: st.epfEr,
-      socsoEe: st.socsoEe,
-      socsoEr: st.socsoEr,
-      eisEe: st.eisEe,
-      eisEr: st.eisEr,
-      pcb: st.pcb,
+      gross: toRm(gross),
+      epfEe: toRm(epf.ee),
+      epfEr: toRm(epf.er),
+      socsoEe: toRm(socso.ee),
+      socsoEr: toRm(socso.er),
+      eisEe: toRm(eis.ee),
+      eisEr: toRm(eis.er),
+      pcb: toRm(tax.net),
       claims: claims,
-      net: round2(gross - ded - adj.otherDeduction + claims),
+      net: toRm(gross - ded + toSen(claims)),
       bonus: adj.bonus,
       commission: adj.commission,
       extraAllowance: adj.extraAllowance,
       otherDeduction: adj.otherDeduction,
       adjustNote: adj.note,
       jobCommission: jobPay,
+      skbbkEe: toRm(skbbk),
+      zakat: toRm(zakat),
+      staffNo: e.staffNo,
+      dept: e.dept,
+      epfNo: e.epfNo,
+      socsoNo: e.socsoNo.isNotEmpty ? e.socsoNo : e.ic,
+      taxNo: e.taxNo,
+      joinDate: ymd(e.joinDate),
+      unpaidDays: unpaidDays,
+      otHours: otHours,
       jobCount: jobsIn(month, empId: e.id).length,
     );
   }
@@ -1045,7 +1167,7 @@ class HrStore extends ChangeNotifier {
         final m = acc.putIfAbsent(l.empId, () => {'gross': 0, 'epf': 0, 'socso': 0, 'eis': 0, 'pcb': 0, 'n': 0});
         m['gross'] = m['gross']! + l.gross;
         m['epf'] = m['epf']! + l.epfEe;
-        m['socso'] = m['socso']! + l.socsoEe;
+        m['socso'] = m['socso']! + l.socsoEe + l.skbbkEe;
         m['eis'] = m['eis']! + l.eisEe;
         m['pcb'] = m['pcb']! + l.pcb;
         m['n'] = m['n']! + 1;

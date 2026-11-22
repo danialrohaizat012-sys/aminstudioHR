@@ -95,3 +95,47 @@ String fmtMinutes(int m) {
   if (m < 60) return '${m}m';
   return '${m ~/ 60}j ${two(m % 60)}m';
 }
+
+const _units = ['', 'Satu', 'Dua', 'Tiga', 'Empat', 'Lima', 'Enam', 'Tujuh', 'Lapan', 'Sembilan'];
+
+String _below1000(int n) {
+  final out = <String>[];
+  final h = n ~/ 100, rest = n % 100;
+  if (h == 1) out.add('Seratus');
+  if (h > 1) out.add('${_units[h]} Ratus');
+  if (rest >= 20) {
+    out.add('${_units[rest ~/ 10]} Puluh');
+    if (rest % 10 > 0) out.add(_units[rest % 10]);
+  } else if (rest >= 12) {
+    out.add('${_units[rest - 10]} Belas');
+  } else if (rest == 11) {
+    out.add('Sebelas');
+  } else if (rest == 10) {
+    out.add('Sepuluh');
+  } else if (rest > 0) {
+    out.add(_units[rest]);
+  }
+  return out.join(' ');
+}
+
+/// A whole number in Malay words: 2345 -> "Dua Ribu Tiga Ratus Empat Puluh Lima".
+String malayNumber(int n) {
+  if (n == 0) return 'Kosong';
+  final parts = <String>[];
+  final b = n ~/ 1000000000, m = (n ~/ 1000000) % 1000, t = (n ~/ 1000) % 1000, r = n % 1000;
+  if (b > 0) parts.add('${_below1000(b)} Bilion');
+  if (m > 0) parts.add('${_below1000(m)} Juta');
+  if (t == 1) parts.add('Seribu');
+  if (t > 1) parts.add('${_below1000(t)} Ribu');
+  if (r > 0) parts.add(_below1000(r));
+  return parts.join(' ');
+}
+
+/// Amount in words as written on Malaysian cheques and payslips:
+/// "Ringgit Malaysia Dua Ribu Lima Ratus dan Sen Lima Puluh Sahaja".
+String ringgitInWords(double amount) {
+  final sen = (amount.abs() * 100).round();
+  final r = sen ~/ 100, c = sen % 100;
+  final words = 'Ringgit Malaysia ${malayNumber(r)}${c > 0 ? ' dan Sen ${malayNumber(c)}' : ''} Sahaja';
+  return amount < 0 ? 'Tolak $words' : words;
+}

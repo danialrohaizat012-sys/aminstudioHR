@@ -67,9 +67,36 @@ class Employee {
     this.contractEnd,
     this.consentAt,
     this.photo,
+    this.staffNo = '',
+    this.epfNo = '',
+    this.socsoNo = '',
+    this.taxNo = '',
+    this.taxCategory = 1,
+    this.children = 0,
+    this.zakat = 0,
+    this.skbbk = true,
+    this.openingYear = 0,
+    this.openingGross = 0,
+    this.openingEpf = 0,
+    this.openingPcb = 0,
+    this.openingZakat = 0,
   });
 
+  /// Pay already received this year before payroll moved to this system
+  /// (from the old payroll or a previous employer). PCB needs it.
+  int openingYear;
+  double openingGross, openingEpf, openingPcb, openingZakat;
+
   final String id;
+  // Statutory references printed on the payslip.
+  String staffNo, epfNo, socsoNo, taxNo;
+
+  /// LHDN MTD category: 1 single, 2 married with a non-working spouse,
+  /// 3 married with a working spouse / divorced / widowed.
+  int taxCategory;
+  int children; // qualifying child relief units for MTD
+  double zakat; // monthly zakat deducted through payroll (reduces PCB)
+  bool skbbk; // PERKESO LINDUNG 24 Jam (non-occupational accident) contribution
   String name, position, dept, email, phone, ic, bank, bankAcc;
   DateTime joinDate;
   double salary, allowance;
@@ -121,6 +148,19 @@ class Employee {
         'contractEnd': contractEnd,
         'consentAt': consentAt,
         'photo': photo,
+        'staffNo': staffNo,
+        'epfNo': epfNo,
+        'socsoNo': socsoNo,
+        'taxNo': taxNo,
+        'taxCategory': taxCategory,
+        'children': children,
+        'zakat': zakat,
+        'skbbk': skbbk,
+        'openingYear': openingYear,
+        'openingGross': openingGross,
+        'openingEpf': openingEpf,
+        'openingPcb': openingPcb,
+        'openingZakat': openingZakat,
       };
 
   factory Employee.fromJson(Map<String, dynamic> j) => Employee(
@@ -146,6 +186,19 @@ class Employee {
         contractEnd: j['contractEnd'],
         consentAt: j['consentAt'],
         photo: j['photo'],
+        staffNo: j['staffNo'] ?? '',
+        epfNo: j['epfNo'] ?? '',
+        socsoNo: j['socsoNo'] ?? '',
+        taxNo: j['taxNo'] ?? '',
+        taxCategory: j['taxCategory'] ?? 1,
+        children: j['children'] ?? 0,
+        zakat: (j['zakat'] ?? 0).toDouble(),
+        skbbk: j['skbbk'] ?? true,
+        openingYear: j['openingYear'] ?? 0,
+        openingGross: (j['openingGross'] ?? 0).toDouble(),
+        openingEpf: (j['openingEpf'] ?? 0).toDouble(),
+        openingPcb: (j['openingPcb'] ?? 0).toDouble(),
+        openingZakat: (j['openingZakat'] ?? 0).toDouble(),
       );
 }
 
@@ -424,9 +477,25 @@ class PayLine {
     this.adjustNote = '',
     this.jobCommission = 0,
     this.jobCount = 0,
+    this.skbbkEe = 0,
+    this.zakat = 0,
+    this.staffNo = '',
+    this.dept = '',
+    this.epfNo = '',
+    this.socsoNo = '',
+    this.taxNo = '',
+    this.joinDate = '',
+    this.unpaidDays = 0,
+    this.otHours = 0,
   });
 
   final String empId, name, position, ic, bank, bankAcc;
+  final double skbbkEe; // PERKESO LINDUNG 24 Jam, employee only
+  final double zakat;
+  // Snapshot of the employee's details when the month was finalised, so an
+  // old payslip still shows what was true then.
+  final String staffNo, dept, epfNo, socsoNo, taxNo, joinDate;
+  final double unpaidDays, otHours;
   final double basic, allowance, overtime, unpaidLeave, gross;
   final double epfEe, epfEr, socsoEe, socsoEr, eisEe, eisEr, pcb;
   final double claims, net;
@@ -436,7 +505,7 @@ class PayLine {
   final double jobCommission; // from jobs recorded this month
   final int jobCount;
 
-  double get deductions => epfEe + socsoEe + eisEe + pcb + otherDeduction;
+  double get deductions => epfEe + socsoEe + skbbkEe + eisEe + pcb + zakat + otherDeduction;
   double get employerCost => gross + epfEr + socsoEr + eisEr + claims;
 
   Map<String, dynamic> toJson() => {
@@ -467,6 +536,16 @@ class PayLine {
         'adjustNote': adjustNote,
         'jobCommission': jobCommission,
         'jobCount': jobCount,
+        'skbbkEe': skbbkEe,
+        'zakat': zakat,
+        'staffNo': staffNo,
+        'dept': dept,
+        'epfNo': epfNo,
+        'socsoNo': socsoNo,
+        'taxNo': taxNo,
+        'joinDate': joinDate,
+        'unpaidDays': unpaidDays,
+        'otHours': otHours,
       };
 
   factory PayLine.fromJson(Map<String, dynamic> j) {
@@ -499,6 +578,16 @@ class PayLine {
       adjustNote: j['adjustNote'] ?? '',
       jobCommission: d('jobCommission'),
       jobCount: (j['jobCount'] ?? 0) as int,
+      skbbkEe: d('skbbkEe'),
+      zakat: d('zakat'),
+      staffNo: j['staffNo'] ?? '',
+      dept: j['dept'] ?? '',
+      epfNo: j['epfNo'] ?? '',
+      socsoNo: j['socsoNo'] ?? '',
+      taxNo: j['taxNo'] ?? '',
+      joinDate: j['joinDate'] ?? '',
+      unpaidDays: d('unpaidDays'),
+      otHours: d('otHours'),
     );
   }
 }
@@ -544,6 +633,14 @@ class CompanySettings {
     List<Shift>? shifts,
     List<JobType>? jobTypes,
     this.setupDone = true,
+    this.regNo = '',
+    this.address = '',
+    this.phone = '',
+    this.email = '',
+    this.epfNo = '',
+    this.socsoNo = '',
+    this.taxNo = '',
+    this.payDay = 0,
   })  : shifts = shifts ?? [],
         jobTypes = jobTypes ?? defaultJobTypes(),
         holidays = holidays ?? [],
@@ -551,6 +648,9 @@ class CompanySettings {
         weekendDays = weekendDays ?? [DateTime.friday];
 
   String name;
+  // Printed on payslips: SSM registration, address and employer numbers.
+  String regNo, address, phone, email, epfNo, socsoNo, taxNo;
+  int payDay; // day of the month salary is paid; 0 = last day of the month
   String startTime; // HH:mm, punch after this is late
   String endTime; // HH:mm, punch out before this is an early leave
   List<int> weekendDays; // DateTime.monday (1) .. DateTime.sunday (7); the shop closes on Friday
@@ -589,6 +689,14 @@ class CompanySettings {
         'shifts': shifts.map((x) => x.toJson()).toList(),
         'jobTypes': jobTypes.map((x) => x.toJson()).toList(),
         'setupDone': setupDone,
+        'regNo': regNo,
+        'address': address,
+        'phone': phone,
+        'email': email,
+        'epfNo': epfNo,
+        'socsoNo': socsoNo,
+        'taxNo': taxNo,
+        'payDay': payDay,
       };
 
   factory CompanySettings.fromJson(Map<String, dynamic> j) => CompanySettings(
@@ -614,6 +722,14 @@ class CompanySettings {
             ? null
             : (j['jobTypes'] as List).map((x) => JobType.fromJson(Map<String, dynamic>.from(x))).toList(),
         setupDone: j['setupDone'] ?? true,
+        regNo: j['regNo'] ?? '',
+        address: j['address'] ?? '',
+        phone: j['phone'] ?? '',
+        email: j['email'] ?? '',
+        epfNo: j['epfNo'] ?? '',
+        socsoNo: j['socsoNo'] ?? '',
+        taxNo: j['taxNo'] ?? '',
+        payDay: j['payDay'] ?? 0,
       );
 }
 

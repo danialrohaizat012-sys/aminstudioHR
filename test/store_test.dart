@@ -329,7 +329,9 @@ void main() {
       final l = s.computeLine(e, '2026-11');
       expect(l.gross, base.gross + 500);
       expect(l.epfEe, greaterThan(base.epfEe));
-      expect(l.net, closeTo(l.gross - l.epfEe - l.socsoEe - l.eisEe - l.pcb - 100 + l.claims, .01));
+      expect(l.net, closeTo(l.gross - l.epfEe - l.socsoEe - l.skbbkEe - l.eisEe - l.pcb - l.zakat - 100 + l.claims, .01));
+      expect(l.skbbkEe, greaterThan(0)); // LINDUNG 24 Jam from June 2026
+      expect(l.deductions + l.net - l.claims, closeTo(l.gross, .01));
       await s.finalizePayroll('2026-11');
       expect(await s.setAdjustment('2026-11', 'e2', PayAdjustment(bonus: 1)), contains('dimuktamadkan'));
       final year = s.yearTotals(2026);

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../format.dart';
 import '../store.dart';
+import '../theme.dart';
 import '../services/pdf_reports.dart';
 import '../widgets/common.dart';
 import 'year_summary_screen.dart';
@@ -53,6 +54,21 @@ class _PayrollScreenState extends State<PayrollScreen> {
           ),
           IconButton(onPressed: () => setState(() => month = addMonths(month, 1)), icon: const Icon(Icons.chevron_right)),
         ]),
+        if (run == null)
+          Builder(builder: (context) {
+            final missing = store.missingPayHistory(month);
+            if (missing.isEmpty) return const SizedBox.shrink();
+            final warn = statusColors(context, 'warn');
+            return Card(
+              color: warn.bg,
+              child: ListTile(
+                leading: Icon(Icons.info_outline, color: warn.fg),
+                title: const Text('PCB perlukan rekod gaji awal tahun'),
+                subtitle: Text('${missing.map((e) => e.firstName).join(', ')}: ada bulan tahun ini yang belum dimuktamadkan dalam sistem. '
+                    'Isi "Pendapatan awal tahun" di profil pekerja (dari slip gaji lama), atau muktamadkan bulan sebelumnya dahulu.'),
+              ),
+            );
+          }),
         FigureStrip(items: [
           Figure(label: 'Bersih dibayar', value: rm(sum((l) => l.net))),
           Figure(label: 'Gaji kasar', value: rm(sum((l) => l.gross))),
@@ -97,8 +113,9 @@ class _PayrollScreenState extends State<PayrollScreen> {
             child: const Text('Buka semula sebagai draf'),
           ),
         Text(
-          'Anggaran: KWSP ikut pembundaran Jadual Ketiga, PERKESO dan SIP ikut bracket RM100 (siling RM6,000), '
-          'PCB dikira secara tahunan ringkas. OT ikut ORP = gaji pokok ÷ 26 ÷ 8.',
+          'KWSP ikut Jadual Ketiga (1 Okt 2025); PERKESO, SKBBK dan SIP ikut jadual caruman PERKESO (siling RM6,000); '
+          'PCB ikut Spesifikasi Pengiraan Berkomputer PCB LHDN 2026 (kategori, anak, zakat dan pendapatan terkumpul). '
+          'OT tidak dikenakan KWSP; bonus tidak dikenakan PERKESO/SIP. OT ikut ORP = gaji pokok ÷ 26 ÷ 8.',
           style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant),
         ),
       ]),

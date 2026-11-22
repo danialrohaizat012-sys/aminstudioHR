@@ -26,9 +26,13 @@ Data disimpan dalam peranti (`shared_preferences`). "Set semula data demo" di sk
 
 ## Payroll
 
-- Kiraan bulanan: gaji pokok, elaun, OT, bonus, komisen, elaun tambahan, potongan lain, cuti tanpa gaji, tuntutan; KWSP, PERKESO, SIP, PCB (anggaran).
+- Kiraan bulanan: gaji pokok, elaun, OT, bonus, komisen, komisen job, elaun tambahan, potongan lain, cuti tanpa gaji, tuntutan, zakat.
+- **Caruman ikut jadual rasmi** (dalam sen, bukan peratus kasar): Jadual Ketiga KWSP (1 Okt 2025, Bahagian A dan E untuk 60 tahun ke atas), jadual PERKESO Akta 4 dan SIP Akta 800 (siling RM6,000), SKBBK / LINDUNG 24 Jam 0.75% mulai Jun 2026 (boleh dimatikan untuk pekerja yang tarik diri).
+- **PCB ikut Spesifikasi Pengiraan Berkomputer PCB LHDN 2026**: kategori 1/2/3, anak, zakat, had pelepasan KWSP RM4,000, saraan tambahan (bonus), pendapatan terkumpul tahun ini, bundar ke atas 5 sen, tiada potongan bawah RM10. Diuji dengan 4 contoh rasmi LHDN.
+- OT tidak dikenakan KWSP; bonus tidak dikenakan PERKESO/SIP.
 - Draf boleh dilaras, kemudian dimuktamadkan untuk keluarkan slip kepada pekerja.
-- PDF: slip gaji, ringkasan gaji + senarai bayaran bank + caruman, ringkasan tahunan untuk Borang EA.
+- **Slip gaji A4 profesional** (untuk permohonan pinjaman): logo, No. SSM, alamat, No. majikan KWSP/PERKESO/LHDN; No. KP, No. pekerja, No. KWSP/PERKESO/cukai; pendapatan dan potongan bersebelahan; gaji bersih dalam angka dan perkataan; caruman majikan; jumlah terkumpul tahun ini; kod pengesahan.
+- PDF lain: ringkasan gaji + senarai bayaran bank + caruman, ringkasan tahunan untuk Borang EA.
 
 ## Keselamatan
 
