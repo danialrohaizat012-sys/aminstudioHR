@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/widgets.dart';
@@ -8,7 +10,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'format.dart';
 import 'models.dart';
 import 'payroll.dart';
+import 'services/backend.dart';
 import 'services/pdf_documents.dart' show EaData;
+
+part 'store_sync.dart';
 
 /// Single source of truth for the app. Screens read from it and call its
 /// methods; it notifies listeners and persists to the device.
@@ -16,11 +21,46 @@ import 'services/pdf_documents.dart' show EaData;
 /// To move to a real backend, keep these method signatures and replace
 /// [_load]/[_save] with API calls.
 class HrStore extends ChangeNotifier {
-  HrStore({DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
+  HrStore({DateTime Function()? clock, this.backend})
+      : _clock = clock ?? DateTime.now,
+        _fixedClock = clock != null {
+    if (backend != null) ImageRefs.backend = backend;
+  }
+
+  final bool _fixedClock;
 
   static const _key = 'pejabat_hr_v1';
   final DateTime Function() _clock;
-  DateTime get now => _clock();
+
+  /// The shared server (Supabase). Null runs the self-contained demo, with
+  /// data kept on this device.
+  final Backend? backend;
+
+  /// Server clock minus the phone's (both UTC), so punches use the right
+  /// time even when a phone's clock is wrong.
+  Duration serverOffset = Duration.zero;
+
+  /// Current time. In the shared version this is Malaysia time (UTC+8) from
+  /// the server's clock, whatever the phone's time zone; the server checks
+  /// punches against it.
+  DateTime get now {
+    if (backend == null || _fixedClock) return _clock().add(serverOffset);
+    final u = DateTime.now().toUtc().add(serverOffset).add(const Duration(hours: 8));
+    return DateTime(u.year, u.month, u.day, u.hour, u.minute, u.second, u.millisecond);
+  }
+
+  // Online mode bookkeeping (see store_sync.dart).
+  final Map<String, Map<String, String>> _synced = {};
+  final Set<String> _hasPin = {};
+  int _localVersion = 0; // bumped by every local change (see _pull)
+  Future<void> _pushing = Future.value();
+  void Function()? _unlisten;
+  Timer? _pullTimer;
+
+  /// Why the last change could not be saved on the server, if it failed.
+  String? syncError;
+
+  void _changed() => notifyListeners();
 
   List<Employee> employees = [];
   List<HrRequest> requests = [];
@@ -80,7 +120,7 @@ class HrStore extends ChangeNotifier {
 
   static String hashPin(String pin, String salt) => sha256.convert(utf8.encode('$salt:$pin')).toString();
 
-  bool needsPin(String empId) => employeeById(empId)?.pinHash == null;
+  bool needsPin(String empId) => online ? !_hasPin.contains(empId) : employeeById(empId)?.pinHash == null;
 
   /// Minutes left on a lockout after too many wrong PINs, or 0.
   int lockMinutesLeft(String empId) {
@@ -92,6 +132,16 @@ class HrStore extends ChangeNotifier {
 
   /// Signs in with a PIN. Returns null on success or the reason it failed.
   Future<String?> signIn(String empId, String pin) async {
+    if (online) {
+      final r = await backend!.signIn(empId, pin);
+      if (r.needsPin) {
+        _hasPin.remove(empId);
+        notifyListeners();
+        return 'PIN belum ditetapkan.';
+      }
+      if (r.error != null) return r.error;
+      return _startSession(empId);
+    }
     final e = employeeById(empId);
     if (e == null || !e.active) return 'Akaun tidak aktif.';
     final locked = lockMinutesLeft(empId);
@@ -119,6 +169,14 @@ class HrStore extends ChangeNotifier {
 
   /// First sign-in on an account without a PIN: choose one.
   Future<String?> createPin(String empId, String pin) async {
+    if (online) {
+      final err = pinProblem(pin);
+      if (err != null) return err;
+      final r = await backend!.createPin(empId, pin);
+      if (r.error != null) return r.error;
+      _hasPin.add(empId);
+      return _startSession(empId);
+    }
     final e = employeeById(empId);
     if (e == null || e.pinHash != null) return 'PIN sudah ditetapkan.';
     final err = pinProblem(pin);
@@ -131,6 +189,11 @@ class HrStore extends ChangeNotifier {
   }
 
   Future<String?> changePin(String oldPin, String newPin) async {
+    if (online) {
+      final err = pinProblem(newPin);
+      if (err != null) return err;
+      return backend!.changePin(oldPin, newPin);
+    }
     final e = me!;
     if (hashPin(oldPin, e.pinSalt ?? '') != e.pinHash) return 'PIN lama salah.';
     final err = pinProblem(newPin);
@@ -143,6 +206,18 @@ class HrStore extends ChangeNotifier {
   /// Manager clears an employee's PIN; they choose a new one at next sign-in.
   Future<void> resetPin(String empId) async {
     if (!isAdmin) return;
+    if (online) {
+      final err = await backend!.resetPin(empId);
+      if (err != null) {
+        syncError = err;
+      } else {
+        _hasPin.remove(empId);
+        _log('Set semula PIN', nameOf(empId));
+        await _commit();
+      }
+      notifyListeners();
+      return;
+    }
     final e = employeeById(empId)!;
     e.pinHash = null;
     e.pinSalt = null;
@@ -150,6 +225,43 @@ class HrStore extends ChangeNotifier {
     failedPins.remove(empId);
     _log('Set semula PIN', e.name);
     await _commit();
+  }
+
+  Future<String?> _startSession(String empId) async {
+    currentUserId = empId;
+    signedInAt = DateTime.now().toIso8601String();
+    try {
+      await _afterSignIn();
+    } catch (e) {
+      currentUserId = null;
+      return 'Tidak dapat memuat data: $e';
+    }
+    await _saveDevice();
+    notifyListeners();
+    return null;
+  }
+
+  /// Online: create the company on an empty server with its first manager,
+  /// who signs in straight away.
+  Future<String?> setUpCompany(String managerName, String companyName, String pin, {String setupCode = ''}) async {
+    if (!online) return 'Hanya untuk versi pelayan.';
+    final err = pinProblem(pin);
+    if (err != null) return err;
+    final manager = Employee(
+      id: 'm${_id()}',
+      name: managerName.trim(),
+      position: 'Pengurus',
+      dept: 'Pengurusan',
+      joinDate: DateTime(now.year, now.month, now.day),
+      isAdmin: true,
+      leaveAnnual: 8,
+      leaveMedical: 14,
+    );
+    final s = CompanySettings(name: companyName.trim(), setupDone: false);
+    final r = await backend!.bootstrap(manager.toJson(), s.toJson(), pin, setupCode);
+    if (r.error != null) return r.error;
+    _hasPin.add(manager.id);
+    return _startSession(manager.id);
   }
 
   static String? pinProblem(String pin) {
@@ -296,6 +408,20 @@ class HrStore extends ChangeNotifier {
   }
 
   Future<void> signOut() async {
+    if (online) {
+      _unlisten?.call();
+      _unlisten = null;
+      currentUserId = null;
+      signedInAt = null;
+      syncError = null;
+      await backend!.signOut();
+      try {
+        await _loadDirectory();
+      } catch (_) {}
+      await _saveDevice();
+      notifyListeners();
+      return;
+    }
     currentUserId = null;
     signedInAt = null;
     await _save();
@@ -1635,10 +1761,22 @@ class HrStore extends ChangeNotifier {
   // ---------------------------------------------------------------- persistence
   Future<void> _commit() async {
     notifyListeners();
+    if (online) {
+      _localVersion++;
+      _queuePush();
+      await _saveDevice();
+      return;
+    }
     await _save();
   }
 
   Future<void> load() async {
+    if (online) {
+      await _loadOnline();
+      loaded = true;
+      notifyListeners();
+      return;
+    }
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_key);
     if (raw == null) {

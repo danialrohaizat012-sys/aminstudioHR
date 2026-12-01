@@ -143,7 +143,7 @@ Skop: semua logik dalam `HrStore` (sesi, PIN, cuti, kehadiran, roster, syif, gaj
 
 ## Masih terbuka (perlu keputusan atau backend)
 
-1. **Data hanya dalam peranti.** Setiap telefon ada salinan sendiri; pengurus tidak nampak punch dan permohonan dari telefon pekerja. Perlu backend (Cloudflare D1) sebelum guna sebenar.
+1. ~~Data hanya dalam peranti.~~ **Selesai (1 Dis 2026):** Supabase dengan Row Level Security, log masuk PIN di pelayan, masa punch disahkan pelayan; lihat `docs/SERAH.md`.
 2. **Hanya seorang pengurus**: permohonan pengurus sendiri tidak boleh diluluskan (perlu pengurus kedua, atau peraturan "pemilik lulus sendiri").
 3. **Hari cuti dikira ikut hari kedai buka**, bukan roster individu (staf yang bekerja hari Jumaat ikut roster tidak ditolak cuti pada hari itu).
 4. **Cuti merentas tahun** (cth. 30 Dis hingga 2 Jan) dikira dalam tahun tarikh mula.

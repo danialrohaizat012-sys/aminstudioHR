@@ -36,9 +36,13 @@ class _TeamCalendarScreenState extends State<TeamCalendarScreen> {
       body: PageList(maxWidth: 900, children: [
         const BranchFilterBar(),
         Row(children: [
-          IconButton(onPressed: () => setState(() => month = addMonths(month, -1)), icon: const Icon(Icons.chevron_left)),
-          Expanded(child: Text(monthLabel(month), textAlign: TextAlign.center, style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
-          IconButton(onPressed: () => setState(() => month = addMonths(month, 1)), icon: const Icon(Icons.chevron_right)),
+          IconButton(
+              onPressed: () => setState(() => month = addMonths(month, -1)), icon: const Icon(Icons.chevron_left)),
+          Expanded(
+              child: Text(monthLabel(month),
+                  textAlign: TextAlign.center, style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
+          IconButton(
+              onPressed: () => setState(() => month = addMonths(month, 1)), icon: const Icon(Icons.chevron_right)),
         ]),
         Card(
           clipBehavior: Clip.antiAlias,
@@ -50,7 +54,8 @@ class _TeamCalendarScreenState extends State<TeamCalendarScreen> {
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Text(d, textAlign: TextAlign.center, style: t.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
+                      child: Text(d,
+                          textAlign: TextAlign.center, style: t.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
                     ),
                   ),
               ]),
@@ -82,8 +87,11 @@ class _TeamCalendarScreenState extends State<TeamCalendarScreen> {
     );
   }
 
-  Widget _legend(BuildContext context, Color c, String label, [IconData? icon]) => Row(mainAxisSize: MainAxisSize.min, children: [
-        icon != null ? Icon(icon, size: 14, color: c) : Container(width: 10, height: 10, decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
+  Widget _legend(BuildContext context, Color c, String label, [IconData? icon]) =>
+      Row(mainAxisSize: MainAxisSize.min, children: [
+        icon != null
+            ? Icon(icon, size: 14, color: c)
+            : Container(width: 10, height: 10, decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
         const SizedBox(width: 6),
         Text(label, style: Theme.of(context).textTheme.bodySmall),
       ]);
@@ -128,14 +136,15 @@ class _DayCell extends StatelessWidget {
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('${int.parse(date.substring(8))}',
-              style: t.labelMedium?.copyWith(
-                  fontWeight: FontWeight.w700, color: holiday ? statusColors(context, 'bad').fg : null)),
+              style: t.labelMedium
+                  ?.copyWith(fontWeight: FontWeight.w700, color: holiday ? statusColors(context, 'bad').fg : null)),
           const Spacer(),
           Wrap(spacing: 3, runSpacing: 2, children: [
             if (holiday) _dot(statusColors(context, 'bad').fg),
             if (short) Icon(Icons.warning_amber_rounded, size: 12, color: statusColors(context, 'bad').fg),
             if (leave.isNotEmpty) _count(context, statusColors(context, 'warn'), Icons.luggage_outlined, leave.length),
-            if (jobs > 0) _count(context, (bg: cs.primaryContainer, fg: cs.onPrimaryContainer), Icons.photo_camera_outlined, jobs),
+            if (jobs > 0)
+              _count(context, (bg: cs.primaryContainer, fg: cs.onPrimaryContainer), Icons.photo_camera_outlined, jobs),
           ]),
         ]),
       ),
@@ -147,10 +156,17 @@ class _DayCell extends StatelessWidget {
   Widget _count(BuildContext context, ({Color bg, Color fg}) c, IconData icon, int n) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
         decoration: BoxDecoration(color: c.bg, borderRadius: BorderRadius.circular(6)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 11, color: c.fg),
-          if (n > 1) Text('$n', style: Theme.of(context).textTheme.labelSmall?.copyWith(color: c.fg, fontWeight: FontWeight.w700, fontSize: 10)),
-        ]),
+        child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icon, size: 11, color: c.fg),
+              if (n > 1)
+                Text('$n',
+                    style: Theme.of(context)
+                        .textTheme
+                        .labelSmall
+                        ?.copyWith(color: c.fg, fontWeight: FontWeight.w700, fontSize: 10)),
+            ])),
       );
 }
 
@@ -168,10 +184,8 @@ List<Job> _jobs(HrStore store, String date) => store.jobs
     .toList();
 
 /// Branches (in the current filter) short of staff on [date].
-List<({Branch branch, int working, int total})> _short(HrStore store, String date) => store
-    .understaffed(date)
-    .where((u) => store.branchFilter == null || u.branch.id == store.branchFilter)
-    .toList();
+List<({Branch branch, int working, int total})> _short(HrStore store, String date) =>
+    store.understaffed(date).where((u) => store.branchFilter == null || u.branch.id == store.branchFilter).toList();
 
 class _DaySheet extends StatelessWidget {
   const _DaySheet({required this.date});
@@ -199,7 +213,8 @@ class _DaySheet extends StatelessWidget {
       expand: false,
       initialChildSize: .55,
       maxChildSize: .9,
-      builder: (_, controller) => ListView(controller: controller, padding: const EdgeInsets.fromLTRB(20, 0, 20, 24), children: [
+      builder: (_, controller) =>
+          ListView(controller: controller, padding: const EdgeInsets.fromLTRB(20, 0, 20, 24), children: [
         Text(longDate(parseYmd(date)), style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
         if (holiday != null) Padding(padding: const EdgeInsets.only(top: 6), child: Tag(holiday, tone: 'bad')),
         if (!store.isWorkday(parseYmd(date)) && holiday == null)
@@ -209,7 +224,8 @@ class _DaySheet extends StatelessWidget {
             padding: const EdgeInsets.only(top: 8),
             child: Container(
               padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(color: statusColors(context, 'bad').bg, borderRadius: BorderRadius.circular(12)),
+              decoration:
+                  BoxDecoration(color: statusColors(context, 'bad').bg, borderRadius: BorderRadius.circular(12)),
               child: Row(children: [
                 Icon(Icons.warning_amber_rounded, color: statusColors(context, 'bad').fg),
                 const SizedBox(width: 8),
@@ -229,7 +245,8 @@ class _DaySheet extends StatelessWidget {
             title: Text(store.nameOf(r.empId)),
             subtitle: Text([
               requestTitle(r),
-              if (store.settings.multiBranch && store.employeeById(r.empId) != null) store.branchOf(store.employeeById(r.empId)!).name,
+              if (store.settings.multiBranch && store.employeeById(r.empId) != null)
+                store.branchOf(store.employeeById(r.empId)!).name,
             ].join(' · ')),
             trailing: StatusChip(r.status),
           ),
@@ -253,7 +270,8 @@ class _DaySheet extends StatelessWidget {
                   ? const Tag('Off')
                   : Container(
                       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                      decoration: BoxDecoration(color: shiftColor(context, sh.id), borderRadius: BorderRadius.circular(99)),
+                      decoration:
+                          BoxDecoration(color: shiftColor(context, sh.id), borderRadius: BorderRadius.circular(99)),
                       child: Text(sh.label, style: t.labelSmall?.copyWith(fontWeight: FontWeight.w700)),
                     ),
             ),

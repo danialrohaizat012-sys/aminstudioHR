@@ -11,6 +11,7 @@ import 'package:printing/printing.dart';
 
 import '../format.dart';
 import '../models.dart';
+import '../store.dart' show ImageRefs;
 import 'pdf_password.dart';
 
 // The built-in PDF font covers Latin-1 only, so money uses a plain hyphen.
@@ -70,14 +71,7 @@ Future<PdfKit> loadPdfKit(CompanySettings c) async {
     }
   }
 
-  Uint8List? b64(String? v) {
-    if (v == null || v.isEmpty) return null;
-    try {
-      return base64Decode(v);
-    } catch (_) {
-      return null;
-    }
-  }
+  Future<Uint8List?> image(String? v) async => v == null || v.isEmpty ? null : ImageRefs.load(v);
 
   final regular = await asset('assets/fonts/Inter_400Regular.ttf');
   final bold = await asset('assets/fonts/Inter_700Bold.ttf');
@@ -93,8 +87,8 @@ Future<PdfKit> loadPdfKit(CompanySettings c) async {
   return PdfKit(
     theme: theme,
     logo: await asset('assets/brand/logo_mark.png'),
-    stamp: b64(c.stamp),
-    signature: b64(c.signature),
+    stamp: await image(c.stamp),
+    signature: await image(c.signature),
   );
 }
 

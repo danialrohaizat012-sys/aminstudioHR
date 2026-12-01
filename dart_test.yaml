@@ -1,0 +1,3 @@
+tags:
+  online:
+    # Needs the live Supabase project: SUPABASE_E2E=1 flutter test test/online

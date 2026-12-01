@@ -1,4 +1,3 @@
-import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -118,8 +117,12 @@ class Avatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final e = employee;
     if (e?.photo != null) {
-      return CircleAvatar(radius: radius, backgroundImage: MemoryImage(base64Decode(e!.photo!)));
+      return RefAvatar(e!.photo!, radius: radius, fallback: _initials(e));
     }
+    return _initials(e);
+  }
+
+  Widget _initials(Employee? e) {
     final color = _shades[(e?.id.hashCode ?? 0).abs() % _shades.length];
     return CircleAvatar(
       radius: radius,
@@ -223,6 +226,55 @@ void showUndo(BuildContext context, String message, Future<void> Function() undo
   final m = ScaffoldMessenger.of(context);
   m.hideCurrentSnackBar();
   m.showSnackBar(SnackBar(content: Text(message), action: SnackBarAction(label: 'Batal', onPressed: () => undo())));
+}
+
+/// An image held as base64 (demo, or just taken) or as a file on the server
+/// (`sb:path`), loaded once and cached.
+class RefImage extends StatelessWidget {
+  const RefImage(this.ref, {super.key, this.width, this.height, this.fit});
+  final String ref;
+  final double? width, height;
+  final BoxFit? fit;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget img(Uint8List b) => Image.memory(b, width: width, height: height, fit: fit, gaplessPlayback: true);
+    final ready = ImageRefs.now(ref);
+    if (ready != null) return img(ready);
+    return FutureBuilder<Uint8List?>(
+      future: ImageRefs.load(ref),
+      builder: (context, snap) => snap.data != null
+          ? img(snap.data!)
+          : SizedBox(
+              width: width,
+              height: height,
+              child: Center(
+                child: snap.connectionState == ConnectionState.done
+                    ? const Icon(Icons.broken_image_outlined)
+                    : const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+              ),
+            ),
+    );
+  }
+}
+
+/// Circle photo from a [RefImage]-style reference, with [fallback] while it loads.
+class RefAvatar extends StatelessWidget {
+  const RefAvatar(this.ref, {super.key, required this.radius, required this.fallback});
+  final String ref;
+  final double radius;
+  final Widget fallback;
+
+  @override
+  Widget build(BuildContext context) {
+    final ready = ImageRefs.now(ref);
+    if (ready != null) return CircleAvatar(radius: radius, backgroundImage: MemoryImage(ready));
+    return FutureBuilder<Uint8List?>(
+      future: ImageRefs.load(ref),
+      builder: (context, snap) =>
+          snap.data != null ? CircleAvatar(radius: radius, backgroundImage: MemoryImage(snap.data!)) : fallback,
+    );
+  }
 }
 
 /// "Semua / Cawangan A / Cawangan B" chips bound to the store's branch
@@ -424,15 +476,13 @@ class ApprovalTile extends StatelessWidget {
                       context: context,
                       builder: (c) => Dialog(
                         clipBehavior: Clip.antiAlias,
-                        child: InteractiveViewer(
-                            child: Image.memory(base64Decode(receipt!))),
+                        child: InteractiveViewer(child: RefImage(receipt!)),
                       ),
                     ),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
                       ClipRRect(
                         borderRadius: BorderRadius.circular(8),
-                        child: Image.memory(base64Decode(receipt),
-                            width: 44, height: 44, fit: BoxFit.cover),
+                        child: RefImage(receipt, width: 44, height: 44, fit: BoxFit.cover),
                       ),
                       const SizedBox(width: 8),
                       Text('Lihat resit',

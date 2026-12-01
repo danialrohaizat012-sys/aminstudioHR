@@ -522,7 +522,7 @@ class _ImageSlot extends StatelessWidget {
                   : Container(
                       color: Colors.white,
                       padding: const EdgeInsets.all(4),
-                      child: Image.memory(base64Decode(value!), fit: BoxFit.contain),
+                      child: RefImage(value!, fit: BoxFit.contain),
                     ),
             ),
             const SizedBox(height: 6),

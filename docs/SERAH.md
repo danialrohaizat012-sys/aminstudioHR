@@ -1,0 +1,50 @@
+# Serahan Amin Studio HR
+
+## Seni bina
+
+| Bahagian | Di mana | Catatan |
+|---|---|---|
+| App (web/PWA) | https://aminstudiohr.vercel.app | Dibina oleh Vercel setiap push ke `main` |
+| Versi demo | https://aminstudiohr.vercel.app/?demo=1 | Data contoh, disimpan dalam peranti sahaja |
+| Pangkalan data | Supabase, projek **HR amin photo** (`bxukyjkbwmzwhosmlfld`, Sydney) | Postgres + Row Level Security |
+| Log masuk PIN | Edge Function `pin-login` | PIN disemak di pelayan, kunci 5 cubaan / 5 minit |
+| Selfie, resit, gambar, cop | Storage bucket `files` (peribadi) | `<empId>/...` dan `company/...` |
+
+Skema dan peraturan keselamatan: `supabase/migrations/` (jalankan mengikut nombor). Fungsi: `supabase/functions/pin-login/`.
+
+### Siapa nampak apa
+
+- **Pengurus** (`is_admin`): semua data.
+- **Pekerja**: rekod sendiri (profil, kehadiran, permohonan, slip gaji, job), nama dan cawangan rakan sekerja, tarikh cuti rakan (tanpa sebab), tetapan syarikat, roster dan pengumuman. **Tidak** boleh membaca gaji, No. KP, akaun bank atau slip orang lain.
+- Masa punch disahkan pelayan (±5 minit waktu Malaysia); punch masuk tidak boleh diubah oleh pekerja.
+- Pendaftaran awam Supabase dimatikan; akaun dicipta oleh fungsi `pin-login` sahaja.
+
+### Rahsia (Supabase > Edge Functions > Secrets)
+
+- `PIN_PEPPER`: rahsia hash PIN. **Jangan ubah** selepas digunakan (semua PIN akan jadi salah).
+- `SETUP_CODE`: kod untuk mencipta syarikat semasa pangkalan data kosong. Diberi kepada pemilik secara berasingan; tidak disimpan dalam repo.
+
+## Langkah hari pertama (bersama pemilik)
+
+1. Buka https://aminstudiohr.vercel.app > **Sediakan syarikat**: kod persediaan, nama syarikat, nama pemilik, PIN.
+2. **Profil > Tetapan syarikat**: No. SSM, alamat, telefon, emel, No. majikan KWSP/PERKESO/LHDN, tarikh gaji, cop dan tandatangan, nama penandatangan.
+3. **Cawangan**: nama sebenar; di setiap kedai tekan **Guna lokasi semasa saya**.
+4. **Cuti umum 2027**: cuti Islam dan Kelantan.
+5. **Pekerja > Import**: salin dari Excel (Nama, Jawatan, Cawangan, Tarikh mula, Gaji, No KP, Telefon, Emel, Bank, No akaun). Kemudian di setiap profil: No. KWSP, No. cukai, kategori PCB, anak, zakat, SKBBK, **Pendapatan awal tahun 2026** (Jan–Nov dari slip lama).
+6. Setiap pekerja: buka laman di telefon > Add to Home Screen > pilih nama > cipta PIN. (PIN pertama dicipta oleh sesiapa yang memilih nama itu dahulu, jadi lakukan bersama pada hari yang sama. Pengurus boleh set semula PIN di profil pekerja.)
+7. Gaji Disember 2026: jalankan selari dengan cara lama; semak PCB dengan [kalkulator PCB LHDN](https://calcpcbplus.hasil.gov.my/HITS_CE/?lang=EN) sebelum bayar.
+
+## Penyelenggaraan
+
+- **Jadual berkanun** (`lib/statutory_tables.dart`): kemas kini bila KWSP/PERKESO/LHDN keluarkan jadual baharu (PCB setiap Januari; SKBBK 1% mulai Jun 2028).
+- **Sandaran**: Supabase pelan percuma tiada sandaran automatik harian yang boleh dipulihkan sendiri; naik taraf ke Pro (sandaran harian) atau eksport berkala.
+- **Ujian**: `flutter test` (logik). Ujian pelayan sebenar (projek mesti kosong):
+  `SUPABASE_E2E=1 SETUP_CODE=<kod> flutter test test/online/sync_e2e_test.dart`
+
+## Had yang diketahui
+
+- Punch memerlukan internet (punch luar talian tidak disimpan untuk dihantar kemudian).
+- Kehadiran 3 bulan terkini dimuat ke app; bulan lebih lama masih dalam pangkalan data.
+- Pekerja boleh melihat amaun komisen rakan dalam job yang sama.
+- Nama pekerja aktif dipaparkan di skrin log masuk kepada sesiapa yang membuka laman.
+- Permohonan pengurus sendiri perlu diluluskan pengurus lain.

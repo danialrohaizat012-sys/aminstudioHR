@@ -19,6 +19,7 @@ dependencies:
   pdf: ^3.13.1
   printing: ^5.15.1
   shared_preferences: ^2.3.2
+  supabase_flutter: ^2.18.3
   url_launcher: ^6.3.3
 
 dev_dependencies:

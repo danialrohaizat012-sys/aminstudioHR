@@ -1,4 +1,3 @@
-import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -20,7 +19,7 @@ class PunchAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (photo == null) return Avatar(employee, radius: radius);
-    return CircleAvatar(radius: radius, backgroundImage: MemoryImage(base64Decode(photo!)));
+    return RefAvatar(photo!, radius: radius, fallback: Avatar(employee, radius: radius));
   }
 }
 
@@ -124,7 +123,7 @@ class _AttendanceDetailScreenState extends State<AttendanceDetailScreen> {
 
 void _showPhoto(BuildContext context, String photo) => showDialog<void>(
       context: context,
-      builder: (c) => Dialog(clipBehavior: Clip.antiAlias, child: Image.memory(base64Decode(photo))),
+      builder: (c) => Dialog(clipBehavior: Clip.antiAlias, child: RefImage(photo)),
     );
 
 class _MarkCard extends StatelessWidget {
@@ -190,7 +189,7 @@ class _MarkCard extends StatelessWidget {
                   onTap: () => _showPhoto(context, photo),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(12),
-                    child: Image.memory(base64Decode(photo), width: 72, height: 72, fit: BoxFit.cover),
+                    child: RefImage(photo, width: 72, height: 72, fit: BoxFit.cover),
                   ),
                 ),
             ]),

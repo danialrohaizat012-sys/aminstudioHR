@@ -338,7 +338,7 @@ class PunchMark {
   final String time; // HH:mm
   final double? lat, lng, accuracy; // accuracy in metres
   final double? distance; // metres from the office, when both are known
-  final String? photo; // base64 JPEG selfie
+  String? photo; // selfie: base64 JPEG, or a stored file reference (sb:...)
   final String note; // reason given when punching outside the area
   final bool mocked; // the device reported a mock (fake GPS) location
   final String? address; // street address looked up from lat/lng, when available

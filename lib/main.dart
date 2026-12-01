@@ -1,14 +1,28 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 
+import 'backend_config.dart';
 import 'screens/login_screen.dart';
+import 'services/backend.dart';
 import 'screens/shell.dart';
 import 'store.dart';
 import 'theme.dart';
 
+/// The demo (example company, data kept on the device) opens with `?demo`
+/// in the address, or when built with --dart-define=DEMO=true.
+bool get demoMode => Uri.base.queryParameters.containsKey('demo') || const bool.fromEnvironment('DEMO');
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final store = HrStore();
+  Backend? backend;
+  if (!demoMode) {
+    await Supabase.initialize(url: supabaseUrl, publishableKey: supabasePublishableKey);
+    backend = SupabaseBackend(Supabase.instance.client);
+  }
+  final store = HrStore(backend: backend);
   await store.load();
+  // Catch up with changes made on other phones while this one was asleep.
+  AppLifecycleListener(onResume: () => store.refresh());
   runApp(PejabatHrApp(store: store));
 }
 

@@ -129,7 +129,26 @@ class _ShellState extends State<Shell> {
       onPointerDown: (_) => _bump(),
       child: LayoutBuilder(builder: (context, box) {
         final wide = box.maxWidth >= 840;
-        final body = IndexedStack(index: index, children: pages);
+        final stack = IndexedStack(index: index, children: pages);
+        // A change the server refused (or no internet): say so on every tab.
+        final body = store.syncError == null
+            ? stack
+            : Column(children: [
+                Material(
+                  color: Theme.of(context).colorScheme.errorContainer,
+                  child: SafeArea(
+                    bottom: false,
+                    child: ListTile(
+                      leading: Icon(Icons.cloud_off_outlined, color: Theme.of(context).colorScheme.onErrorContainer),
+                      title: Text(store.syncError!,
+                          style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer)),
+                      trailing: TextButton(onPressed: () => store.refresh().then((_) => store.clearSyncError()),
+                          child: const Text('Cuba lagi')),
+                    ),
+                  ),
+                ),
+                Expanded(child: stack),
+              ]);
         if (!wide) {
           return Scaffold(
             body: body,

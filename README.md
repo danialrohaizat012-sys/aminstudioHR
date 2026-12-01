@@ -2,6 +2,9 @@
 
 Aplikasi mudah alih HR untuk SME Malaysia: kehadiran, cuti, tuntutan, lebih masa, kelulusan, penggajian (KWSP, PERKESO, SIP, PCB) dan slip gaji. Satu kod untuk Android, iOS dan web.
 
+
+**Versi sebenar** (https://aminstudiohr.vercel.app) menggunakan pangkalan data Supabase: data dikongsi semua telefon, PIN disemak di pelayan, dan Row Level Security memastikan pekerja hanya nampak data sendiri. **Versi demo** (`?demo=1`) menggunakan data contoh dalam peranti. Panduan serahan, seni bina dan penyelenggaraan: [`docs/SERAH.md`](docs/SERAH.md).
+
 ## Jalankan
 
 ```bash
