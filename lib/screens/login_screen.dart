@@ -189,7 +189,11 @@ class _CompanySetupState extends State<_CompanySetup> {
               const SizedBox(height: 28),
               Text('Sediakan syarikat', style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
               const SizedBox(height: 6),
-              Text('Pelayan syarikat masih kosong. Cipta akaun pengurus pertama; pekerja lain ditambah selepas ini.',
+              Text(
+                  StoreScope.of(context).employees.isEmpty
+                      ? 'Pelayan syarikat masih kosong. Cipta akaun pengurus pertama; pekerja lain ditambah selepas ini.'
+                      : 'Senarai ${StoreScope.of(context).employees.length} pekerja sudah dimasukkan. Cipta akaun pengurus '
+                          'pertama, kemudian lengkapkan gaji dan tarikh mula setiap pekerja.',
                   style: t.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
               const SizedBox(height: 20),
               TextField(

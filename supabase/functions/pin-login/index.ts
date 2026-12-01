@@ -154,6 +154,10 @@ Deno.serve(async (req) => {
         if (!e || !e.active) return fail("Akaun tidak aktif.", 403);
         const { data: pa } = await db.from("pin_auth").select("hash").eq("emp_id", e.id).maybeSingle();
         if (pa?.hash) return fail("PIN sudah ditetapkan.", 409);
+        // Staff entered before the company was set up wait for the manager.
+        const { count: managers } = await db.from("employees").select("id", { count: "exact", head: true })
+          .eq("is_admin", true).eq("active", true);
+        if (!managers) return fail("Syarikat belum disediakan oleh pengurus.", 409);
         const pin = String(body.pin ?? "");
         const weak = weakPin(pin);
         if (weak) return fail(weak);
@@ -180,7 +184,8 @@ Deno.serve(async (req) => {
       }
 
       case "bootstrap": {
-        const { count } = await db.from("employees").select("id", { count: "exact", head: true });
+        // Staff may be entered in advance; the company exists once it has a manager.
+        const { count } = await db.from("employees").select("id", { count: "exact", head: true }).eq("is_admin", true);
         if ((count ?? 0) > 0) return fail("Syarikat sudah wujud. Log masuk sebagai pengurus.", 409);
         // Only someone given the setup code (by the developer) may create the company.
         const code = Deno.env.get("SETUP_CODE") ?? "";

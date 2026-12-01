@@ -28,6 +28,10 @@ abstract class PunchDevices {
   /// A photo of a claim receipt as base64 JPEG, or null if cancelled.
   Future<String?> receipt();
 
+  /// A photo of a medical certificate (camera or gallery), base64 JPEG, or
+  /// null if cancelled.
+  Future<String?> mcPhoto();
+
   /// A square-ish profile picture from the camera or gallery, base64 JPEG.
   Future<String?> profilePhoto({required bool camera});
 
@@ -115,6 +119,15 @@ class DevicePunchDevices implements PunchDevices {
       maxHeight: 400,
       imageQuality: 75,
     );
+    if (file == null) return null;
+    return base64Encode(await file.readAsBytes());
+  }
+
+  @override
+  Future<String?> mcPhoto() async {
+    // On phones the browser offers camera or photo library; resizing also
+    // turns iPhone HEIC photos into JPEG.
+    final file = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600, imageQuality: 75);
     if (file == null) return null;
     return base64Encode(await file.readAsBytes());
   }

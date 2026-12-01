@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../format.dart';
 import '../models.dart';
+import '../services/platform/save_file.dart';
 import '../services/punch_devices.dart';
 import '../store.dart';
 import '../theme.dart';
@@ -447,7 +448,7 @@ class ApprovalTile extends StatelessWidget {
           '${total.toStringAsFixed(1)} / ${HrStore.overtimeCapHours.toInt()} jam OT bulan ini'
           '${overdraw ? ' (melebihi had Akta Kerja)' : ''}';
     }
-    if (r.kind == ReqKind.claim && r.receipt != null) receipt = r.receipt;
+    receipt = r.receipt;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -471,25 +472,7 @@ class ApprovalTile extends StatelessWidget {
               if (receipt != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
-                  child: InkWell(
-                    onTap: () => showDialog<void>(
-                      context: context,
-                      builder: (c) => Dialog(
-                        clipBehavior: Clip.antiAlias,
-                        child: InteractiveViewer(child: RefImage(receipt!)),
-                      ),
-                    ),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: RefImage(receipt, width: 44, height: 44, fit: BoxFit.cover),
-                      ),
-                      const SizedBox(width: 8),
-                      Text('Lihat resit',
-                          style: t.bodySmall
-                              ?.copyWith(fontWeight: FontWeight.w600)),
-                    ]),
-                  ),
+                  child: AttachmentLink(receipt, label: r.kind == ReqKind.leave ? 'MC' : 'resit', name: store.nameOf(r.empId), date: r.from ?? r.date),
                 ),
               if (balanceNote != null)
                 Text(balanceNote,
@@ -739,6 +722,59 @@ class ThemeToggleButton extends StatelessWidget {
       tooltip: dark ? 'Mod cerah' : 'Mod gelap',
       icon: Icon(dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
       onPressed: () => store.setTheme(dark ? 'light' : 'dark'),
+    );
+  }
+}
+
+
+/// A claim receipt or leave MC: tap to see the photo, or save the PDF.
+class AttachmentLink extends StatelessWidget {
+  const AttachmentLink(this.ref, {super.key, required this.label, this.name = '', this.date});
+  final String ref;
+  final String label; // 'MC' or 'resit'
+  final String name;
+  final String? date;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final cs = Theme.of(context).colorScheme;
+    final pdf = isPdfAttachment(ref);
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: () async {
+        if (!pdf) {
+          await showDialog<void>(
+            context: context,
+            builder: (c) => Dialog(clipBehavior: Clip.antiAlias, child: InteractiveViewer(child: RefImage(ref))),
+          );
+          return;
+        }
+        final messenger = ScaffoldMessenger.of(context);
+        final bytes = await ImageRefs.load(ref);
+        if (bytes == null) {
+          messenger.showSnackBar(const SnackBar(content: Text('Tidak dapat memuat fail. Semak internet.')));
+          return;
+        }
+        final file = [label.toUpperCase(), name, date].whereType<String>().where((x) => x.isNotEmpty).join(' ');
+        await saveFile(bytes, '${file.replaceAll(RegExp(r'[^A-Za-z0-9 _-]'), '').trim()}.pdf', 'application/pdf');
+      },
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (pdf)
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(color: cs.errorContainer, borderRadius: BorderRadius.circular(8)),
+            child: Icon(Icons.picture_as_pdf_outlined, color: cs.onErrorContainer),
+          )
+        else
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: RefImage(ref, width: 44, height: 44, fit: BoxFit.cover),
+          ),
+        const SizedBox(width: 8),
+        Text(pdf ? 'Buka $label (PDF)' : 'Lihat $label', style: t.bodySmall?.copyWith(fontWeight: FontWeight.w600)),
+      ]),
     );
   }
 }

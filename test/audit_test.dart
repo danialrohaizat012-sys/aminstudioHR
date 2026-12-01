@@ -87,6 +87,22 @@ void main() {
   });
 
   group('leave', () {
+    test('sick leave needs an MC; photo or PDF is kept on the request', () async {
+      final s = make();
+      await s.signInForTest('e3');
+      expect(await s.submitLeave(type: 'Cuti Sakit', from: '2026-12-08', to: '2026-12-08'), contains('MC'));
+      const pdf = 'JVBERi0xLjQK'; // "%PDF-1.4"
+      expect(await s.submitLeave(type: 'Cuti Sakit', from: '2026-12-08', to: '2026-12-08', mc: pdf), isNull);
+      final r = s.requests.last;
+      expect(r.receipt, pdf);
+      expect(isPdfAttachment(r.receipt!), isTrue);
+      expect(isPdfAttachment('sb:e3/receipt/x.pdf'), isTrue);
+      expect(isPdfAttachment('sb:e3/receipt/x.jpg'), isFalse);
+      // Other leave types do not carry an attachment.
+      expect(await s.submitLeave(type: 'Cuti Tahunan', from: '2026-12-15', to: '2026-12-15', mc: pdf), isNull);
+      expect(s.requests.last.receipt, isNull);
+    });
+
     test('overlapping leave is refused; next year uses next year balance', () async {
       final s = make();
       await s.signInForTest('e3'); // 8 days annual

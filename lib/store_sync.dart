@@ -103,8 +103,9 @@ extension HrStoreOnline on HrStore {
     _synced.clear();
   }
 
-  /// No company yet on the server: the sign-in screen offers to set one up.
-  bool get companyEmpty => online && currentUserId == null && employees.isEmpty && loadError == null;
+  /// No manager yet on the server (staff may already be entered): the sign-in
+  /// screen offers to set up the company.
+  bool get companyEmpty => online && currentUserId == null && !employees.any((e) => e.isAdmin) && loadError == null;
 
   Future<void> _afterSignIn() async {
     try {
@@ -293,7 +294,11 @@ extension HrStoreOnline on HrStore {
       }
     }
     for (final r in requests) {
-      if (raw(r.receipt)) r.receipt = await up('${r.empId}/receipt/${r.id}.jpg', r.receipt!);
+      if (raw(r.receipt)) {
+        final pdf = isPdfAttachment(r.receipt!);
+        r.receipt = await up('${r.empId}/receipt/${r.id}.${pdf ? 'pdf' : 'jpg'}', r.receipt!,
+            type: pdf ? 'application/pdf' : _type(r.receipt!));
+      }
     }
     for (final e in employees) {
       if (raw(e.photo)) e.photo = await up('${e.id}/profile-${stamp()}.jpg', e.photo!);

@@ -33,6 +33,13 @@ const leaveTypes = <String>[
   'Cuti Paterniti',
 ];
 
+/// Leave that needs a medical certificate (MC) attached.
+const mcLeaveTypes = {'Cuti Sakit'};
+
+/// Whether an attachment (base64 or `sb:` storage ref) is a PDF rather than
+/// a photo.
+bool isPdfAttachment(String ref) => ref.startsWith('JVBER') || ref.toLowerCase().endsWith('.pdf');
+
 const claimCategories = <String>[
   'Perjalanan / Minyak',
   'Tol & Parkir',
@@ -82,7 +89,11 @@ class Employee {
     this.openingEpf = 0,
     this.openingPcb = 0,
     this.openingZakat = 0,
+    this.address = '',
   });
+
+  /// Home address.
+  String address;
 
   /// The branch this employee works at ('' = the main branch).
   String branchId;
@@ -172,6 +183,7 @@ class Employee {
         'openingEpf': openingEpf,
         'openingPcb': openingPcb,
         'openingZakat': openingZakat,
+        'address': address,
       };
 
   factory Employee.fromJson(Map<String, dynamic> j) => Employee(
@@ -212,6 +224,7 @@ class Employee {
         openingEpf: (j['openingEpf'] ?? 0).toDouble(),
         openingPcb: (j['openingPcb'] ?? 0).toDouble(),
         openingZakat: (j['openingZakat'] ?? 0).toDouble(),
+        address: j['address'] ?? '',
       );
 }
 
@@ -267,7 +280,7 @@ class HrRequest {
   double hours, rate;
 
   String note;
-  String? receipt; // base64 JPEG of the claim receipt
+  String? receipt; // claim receipt or leave MC: base64 JPEG/PDF, or an `sb:` storage ref once uploaded
   String decisionNote; // manager's reason, mainly when rejecting
 
   Map<String, dynamic> toJson() => {

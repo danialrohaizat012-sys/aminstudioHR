@@ -128,11 +128,13 @@ class _PeopleScreenState extends State<PeopleScreen> {
                       leading: Avatar(list[i]),
                       title: Text(list[i].name, style: const TextStyle(fontWeight: FontWeight.w600)),
                       subtitle: Text(
-                          '${list[i].position} · ${list[i].dept}\nBerkhidmat ${tenure(list[i].joinDate)} · sejak ${fmtDate(ymd(list[i].joinDate))}',
+                          '${[list[i].position, list[i].dept].where((x) => x.isNotEmpty).join(' · ')}\nBerkhidmat ${tenure(list[i].joinDate)} · sejak ${fmtDate(ymd(list[i].joinDate))}',
                           style: t.bodySmall),
                       isThreeLine: true,
                       trailing: !list[i].active
                           ? const Tag('Berhenti', tone: 'bad')
+                          : list[i].salary <= 0
+                              ? const Tag('Isi gaji', tone: 'warn')
                           : list[i].isAdmin
                               ? const Tag('Admin', tone: 'mute')
                               : store.settings.multiBranch
@@ -336,6 +338,7 @@ class _EmployeeFormState extends State<EmployeeForm> {
       'dept': TextEditingController(text: e?.dept ?? ''),
       'email': TextEditingController(text: e?.email ?? ''),
       'phone': TextEditingController(text: e?.phone ?? ''),
+      'address': TextEditingController(text: e?.address ?? ''),
       'ic': TextEditingController(text: e?.ic ?? ''),
       'salary': TextEditingController(text: e == null ? '' : e.salary.toStringAsFixed(2)),
       'allowance': TextEditingController(text: e == null ? '0' : e.allowance.toStringAsFixed(2)),
@@ -469,6 +472,15 @@ class _EmployeeFormState extends State<EmployeeForm> {
           field('ic', 'No. KP'),
           field('email', 'Emel', type: TextInputType.emailAddress),
           field('phone', 'Telefon', type: TextInputType.phone),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: TextFormField(
+              controller: c['address'],
+              minLines: 2,
+              maxLines: 4,
+              decoration: const InputDecoration(labelText: 'Alamat rumah'),
+            ),
+          ),
           field('bank', 'Bank'),
           field('bankAcc', 'No. akaun bank'),
           const SizedBox(height: 8),
@@ -561,6 +573,7 @@ class _EmployeeFormState extends State<EmployeeForm> {
                 dept: c['dept']!.text.trim(),
                 email: c['email']!.text.trim(),
                 phone: c['phone']!.text.trim(),
+                address: c['address']!.text.trim(),
                 ic: c['ic']!.text.trim(),
                 bank: c['bank']!.text.trim(),
                 bankAcc: c['bankAcc']!.text.trim(),
@@ -637,6 +650,7 @@ class _SalarySectionState extends State<_SalarySection> {
         kv('Gaji pokok', mask(rm(e.salary))),
         kv('Elaun tetap', mask(rm(e.allowance))),
         kv('No. KP', mask(e.ic)),
+        kv('Alamat', mask(e.address)),
         kv('Bank', mask('${e.bank} ${e.bankAcc}'.trim())),
       ]),
     );

@@ -1479,8 +1479,10 @@ class HrStore extends ChangeNotifier {
     required String to,
     String? half,
     String note = '',
+    String? mc,
   }) async {
     if (to.compareTo(from) < 0) return 'Tarikh akhir sebelum tarikh mula.';
+    if (mcLeaveTypes.contains(type) && (mc == null || mc.isEmpty)) return 'Sila lampirkan MC (gambar atau PDF).';
     final days = leaveDays(from, to, from == to ? half : null);
     if (days <= 0) return 'Tiada hari bekerja dalam tarikh ini.';
     if (overlappingLeave(me!.id, from, to) != null) return 'Anda sudah ada cuti yang bertindih dengan tarikh ini.';
@@ -1497,6 +1499,7 @@ class HrStore extends ChangeNotifier {
       halfDay: from == to ? half : null,
       days: leaveDays(from, to, half),
       note: note,
+      receipt: mcLeaveTypes.contains(type) ? mc : null,
     ));
     await _commit();
     return null;

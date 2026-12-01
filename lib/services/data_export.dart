@@ -26,13 +26,13 @@ Future<Uint8List> exportWorkbook(HrStore store) async {
 
   final employees = XlsxSheet('Pekerja', [
     'ID', 'Nama', 'No. pekerja', 'Jawatan', 'Jabatan', 'Cawangan', 'Tarikh mula', 'Hari terakhir', 'Status',
-    'Gaji pokok', 'Elaun tetap', 'No. KP', 'Telefon', 'Emel', 'Bank', 'No. akaun', 'No. KWSP', 'No. PERKESO',
+    'Gaji pokok', 'Elaun tetap', 'No. KP', 'Telefon', 'Emel', 'Alamat', 'Bank', 'No. akaun', 'No. KWSP', 'No. PERKESO',
     'No. cukai', 'Kategori PCB', 'Anak', 'Zakat sebulan', 'SKBBK', 'Cuti tahunan', 'Cuti sakit', 'Pengurus',
   ], [
     for (final e in [...store.employees]..sort((a, b) => a.name.compareTo(b.name)))
       [
         e.id, e.name, e.staffNo, e.position, e.dept, branch(e.branchId), ymd(e.joinDate), e.lastDay ?? '',
-        e.active ? 'Aktif' : 'Berhenti', e.salary, e.allowance, e.ic, e.phone, e.email, e.bank, e.bankAcc, e.epfNo,
+        e.active ? 'Aktif' : 'Berhenti', e.salary, e.allowance, e.ic, e.phone, e.email, e.address, e.bank, e.bankAcc, e.epfNo,
         e.socsoNo, e.taxNo, e.taxCategory, e.children, e.zakat, e.skbbk ? 'Ya' : 'Tidak', e.leaveAnnual,
         e.leaveMedical, e.isAdmin ? 'Ya' : 'Tidak',
       ],

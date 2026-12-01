@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../format.dart';
@@ -84,6 +85,7 @@ class _LeaveFormState extends State<_LeaveForm> {
   String type = leaveTypes.first;
   late DateTime from, to;
   String? half;
+  String? mc; // base64 JPEG or PDF
   final note = TextEditingController();
   bool saving = false;
 
@@ -110,7 +112,9 @@ class _LeaveFormState extends State<_LeaveForm> {
     final bal = store.availableLeave(me.id, type, year: from.year);
     final after = bal == null ? null : bal - days;
     final overlap = store.overlappingLeave(me.id, ymd(from), ymd(to)) != null;
-    final blocked = days == 0 || overlap || (type == 'Cuti Tahunan' && after != null && after < 0);
+    final needMc = mcLeaveTypes.contains(type);
+    final blocked =
+        days == 0 || overlap || (type == 'Cuti Tahunan' && after != null && after < 0) || (needMc && mc == null);
     final t = Theme.of(context).textTheme;
 
     return _FormFrame(
@@ -162,6 +166,11 @@ class _LeaveFormState extends State<_LeaveForm> {
             onSelectionChanged: (s) => setState(() => half = s.first == 'full' ? null : s.first),
           ),
         TextField(controller: note, decoration: const InputDecoration(labelText: 'Sebab (pilihan)')),
+        if (needMc)
+          _McPicker(
+            value: mc,
+            onChanged: (v) => setState(() => mc = v),
+          ),
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
@@ -189,7 +198,12 @@ class _LeaveFormState extends State<_LeaveForm> {
                 final nav = Navigator.of(context);
                 final messenger = ScaffoldMessenger.of(context);
                 final err = await store.submitLeave(
-                    type: type, from: ymd(from), to: ymd(to), half: sameDay ? half : null, note: note.text.trim());
+                    type: type,
+                    from: ymd(from),
+                    to: ymd(to),
+                    half: sameDay ? half : null,
+                    note: note.text.trim(),
+                    mc: needMc ? mc : null);
                 if (err != null) {
                   setState(() => saving = false);
                   messenger.showSnackBar(SnackBar(content: Text(err)));
@@ -200,6 +214,97 @@ class _LeaveFormState extends State<_LeaveForm> {
               },
         child: const Text('Hantar permohonan'),
       ),
+    );
+  }
+}
+
+/// Attach the medical certificate: a photo, or the PDF the clinic sent.
+class _McPicker extends StatelessWidget {
+  const _McPicker({required this.value, required this.onChanged});
+  final String? value;
+  final ValueChanged<String?> onChanged;
+
+  static const maxPdfBytes = 4 * 1024 * 1024;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final cs = Theme.of(context).colorScheme;
+    final v = value;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        border: Border.all(color: v == null ? cs.primary : cs.outlineVariant),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          if (v == null)
+            Icon(Icons.medical_information_outlined, color: cs.primary)
+          else if (isPdfAttachment(v))
+            Icon(Icons.picture_as_pdf_outlined, color: cs.error, size: 40)
+          else
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.memory(base64Decode(v), width: 48, height: 48, fit: BoxFit.cover),
+            ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(v == null ? 'Lampirkan MC' : 'MC dilampirkan', style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+              Text(
+                  v == null
+                      ? 'Wajib untuk cuti sakit. Gambar slip MC atau fail PDF dari klinik.'
+                      : isPdfAttachment(v)
+                          ? 'Fail PDF (${(base64Decode(v).length / 1024).ceil()} KB)'
+                          : 'Gambar MC',
+                  style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+            ]),
+          ),
+          if (v != null)
+            IconButton(
+              tooltip: 'Buang',
+              onPressed: () => onChanged(null),
+              icon: const Icon(Icons.close),
+            ),
+        ]),
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: () async {
+                final r = await punchDevices.mcPhoto();
+                if (r != null) onChanged(r);
+              },
+              icon: const Icon(Icons.photo_camera_outlined, size: 18),
+              label: const Text('Gambar MC'),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: () async {
+                final messenger = ScaffoldMessenger.of(context);
+                final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['pdf']);
+                if (files.isEmpty) return;
+                final bytes = await files.single.readAsBytes();
+                if (bytes.length < 5 || String.fromCharCodes(bytes.take(5)) != '%PDF-') {
+                  messenger.showSnackBar(const SnackBar(content: Text('Fail ini bukan PDF.')));
+                  return;
+                }
+                if (bytes.length > maxPdfBytes) {
+                  messenger.showSnackBar(
+                      const SnackBar(content: Text('PDF terlalu besar (maksimum 4 MB). Hantar gambar MC sebagai ganti.')));
+                  return;
+                }
+                onChanged(base64Encode(bytes));
+              },
+              icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+              label: const Text('Fail PDF'),
+            ),
+          ),
+        ]),
+      ]),
     );
   }
 }

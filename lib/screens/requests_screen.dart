@@ -84,12 +84,19 @@ class _RequestRow extends StatelessWidget {
     return ListTile(
       contentPadding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
       title: Text(requestTitle(r), style: t.bodyLarge?.copyWith(fontWeight: FontWeight.w600)),
-      subtitle: Text([
-        requestDetail(r),
-        if (r.note.isNotEmpty) r.note,
-        r.status == ReqStatus.pending ? 'dihantar ${ago(r.createdAt)}' : '${r.status.label.toLowerCase()} ${ago(r.decidedAt ?? r.createdAt)}',
-        if (r.decisionNote.isNotEmpty) 'Pengurus: “${r.decisionNote}”',
-      ].join('\n'), style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+      subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text([
+          requestDetail(r),
+          if (r.note.isNotEmpty) r.note,
+          r.status == ReqStatus.pending ? 'dihantar ${ago(r.createdAt)}' : '${r.status.label.toLowerCase()} ${ago(r.decidedAt ?? r.createdAt)}',
+          if (r.decisionNote.isNotEmpty) 'Pengurus: “${r.decisionNote}”',
+        ].join('\n'), style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+        if (r.receipt != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: AttachmentLink(r.receipt!, label: r.kind == ReqKind.leave ? 'MC' : 'resit', date: r.from ?? r.date),
+          ),
+      ]),
       isThreeLine: true,
       trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
         StatusChip(r.status),

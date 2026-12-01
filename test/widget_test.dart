@@ -24,6 +24,8 @@ class FakeDevices implements PunchDevices {
   @override
   Future<String?> receipt() async => _pixel;
   @override
+  Future<String?> mcPhoto() async => _pixel;
+  @override
   Future<String?> address(double lat, double lng) async => 'Jalan Kuala Krai, Kota Bharu, Kelantan';
   @override
   Future<String?> deviceName() async => 'Pixel 7';
@@ -116,6 +118,36 @@ void main() {
     expect(rec.inMark?.distance, lessThan(20));
     expect(rec.inMark?.photo, isNotNull);
     expect(find.text('Punch keluar'), findsWidgets);
+  });
+
+  testWidgets('sick leave asks for an MC and sends it with the request', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.6;
+    addTearDown(tester.view.reset);
+    final store = HrStore();
+    await store.load();
+    store.toursSeen.add('e2');
+    await store.signInForTest('e2');
+    await tester.pumpWidget(PejabatHrApp(store: store));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Mohon cuti').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cuti Tahunan').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cuti Sakit').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Lampirkan MC'), findsOneWidget);
+    final send = find.widgetWithText(FilledButton, 'Hantar permohonan');
+    expect(tester.widget<FilledButton>(send).onPressed, isNull);
+    await tester.tap(find.text('Gambar MC'));
+    await tester.pumpAndSettle();
+    expect(find.text('MC dilampirkan'), findsOneWidget);
+    await tester.tap(send);
+    await tester.pumpAndSettle();
+    final r = store.requests.last;
+    expect(r.leaveType, 'Cuti Sakit');
+    expect(r.receipt, isNotNull);
   });
 
   testWidgets('punch button stays locked while the phone location is off', (tester) async {
