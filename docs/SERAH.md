@@ -37,6 +37,7 @@ Pasang semua sekali (migrasi, tetapan auth, rahsia, fungsi, jadual sandaran) ke 
 
 ## Langkah hari pertama (bersama pemilik)
 
+0. Sudah dimasukkan oleh pembangun: 4 staf (nama, No. KP, alamat, jawatan). Gaji dan tarikh mula belum diisi (ditanda "Isi gaji"); staf tanpa gaji tidak masuk penggajian. Staf hanya boleh cipta PIN selepas akaun pengurus wujud.
 1. Buka https://aminstudiohr.vercel.app > **Sediakan syarikat**: kod persediaan, nama syarikat, nama pemilik, PIN.
 2. **Profil > Tetapan syarikat**: No. SSM, alamat, telefon, emel, No. majikan KWSP/PERKESO/LHDN, tarikh gaji, cop dan tandatangan, nama penandatangan.
 3. **Cawangan**: nama sebenar; di setiap kedai tekan **Guna lokasi semasa saya**.
@@ -52,6 +53,10 @@ Pasang semua sekali (migrasi, tetapan auth, rahsia, fungsi, jadual sandaran) ke 
 - **Pulih sandaran**: `python3 supabase/restore.py <project-ref> <fail.json.gz>` (tulis ganti rekod sama id) atau tambah `--replace` (kosongkan dahulu, data jadi sama tepat dengan sandaran). Perlu `SUPABASE_ACCESS_TOKEN`. PIN tidak disandarkan: jika akaun log masuk hilang, staf cipta PIN baharu. Diuji: sandaran > kosongkan > pulih menghasilkan data yang sama (checksum setiap jadual).
 - **Ujian**: `flutter test` (logik). Ujian pelayan sebenar (projek mesti kosong):
   `SUPABASE_E2E=1 SETUP_CODE=<kod> flutter test test/online/sync_e2e_test.dart`
+
+## Cuti sakit
+
+Cuti Sakit wajib dilampirkan MC (gambar atau PDF, maksimum 4 MB), disimpan dalam bucket `files` (`<empId>/receipt/...`). Pengurus membukanya dari kad kelulusan.
 
 ## Had yang diketahui
 
