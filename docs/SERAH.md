@@ -32,6 +32,7 @@ Pasang semua sekali (migrasi, tetapan auth, rahsia, fungsi, jadual sandaran) ke 
 
 - Panduan Staf: https://claude.ai/artifact/MhBBabcgERyT4y82gAjqJm
 - Panduan Pengurus HR: https://claude.ai/artifact/5tBjs7wY4ZUvh84oDAAJSE
+- Versi PDF (A4, untuk cetak atau WhatsApp): `docs/serahan/Panduan-Staf-Amin-HR.pdf` dan `docs/serahan/Panduan-Pengurus-Amin-HR.pdf`
 - Poster cara pasang (A4, untuk dicetak dan ditampal di kedai): `docs/serahan/Poster-Pasang-Amin-HR.pdf` dan `.png` (untuk WhatsApp)
 
 ## Langkah hari pertama (bersama pemilik)
