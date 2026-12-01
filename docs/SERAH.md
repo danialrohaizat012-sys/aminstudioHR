@@ -24,6 +24,12 @@ Skema dan peraturan keselamatan: `supabase/migrations/` (jalankan mengikut nombo
 - `PIN_PEPPER`: rahsia hash PIN. **Jangan ubah** selepas digunakan (semua PIN akan jadi salah).
 - `SETUP_CODE`: kod untuk mencipta syarikat semasa pangkalan data kosong. Diberi kepada pemilik secara berasingan; tidak disimpan dalam repo.
 
+## Bahan serahan
+
+- Panduan Staf: https://claude.ai/artifact/MhBBabcgERyT4y82gAjqJm
+- Panduan Pengurus HR: https://claude.ai/artifact/5tBjs7wY4ZUvh84oDAAJSE
+- Poster cara pasang (A4, untuk dicetak dan ditampal di kedai): `docs/serahan/Poster-Pasang-Amin-HR.pdf` dan `.png` (untuk WhatsApp)
+
 ## Langkah hari pertama (bersama pemilik)
 
 1. Buka https://aminstudiohr.vercel.app > **Sediakan syarikat**: kod persediaan, nama syarikat, nama pemilik, PIN.
