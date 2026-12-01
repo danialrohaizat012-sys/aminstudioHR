@@ -9,8 +9,11 @@
 | Pangkalan data | Supabase, projek **HR amin photo** (`bxukyjkbwmzwhosmlfld`, Sydney) | Postgres + Row Level Security |
 | Log masuk PIN | Edge Function `pin-login` | PIN disemak di pelayan, kunci 5 cubaan / 5 minit |
 | Selfie, resit, gambar, cop | Storage bucket `files` (peribadi) | `<empId>/...` dan `company/...` |
+| Sandaran harian | Storage bucket `backups` (peribadi) | Fungsi `backup`, 2:30 pagi setiap hari, simpan 35 hari |
 
-Skema dan peraturan keselamatan: `supabase/migrations/` (jalankan mengikut nombor). Fungsi: `supabase/functions/pin-login/`.
+Skema dan peraturan keselamatan: `supabase/migrations/` (jalankan mengikut nombor). Fungsi: `supabase/functions/pin-login/` dan `supabase/functions/backup/`.
+
+Pasang semua sekali (migrasi, tetapan auth, rahsia, fungsi, jadual sandaran) ke projek baharu atau sedia ada: `supabase/deploy.sh <project-ref>` (selamat diulang; `PIN_PEPPER` sedia ada dikekalkan).
 
 ### Siapa nampak apa
 
@@ -23,6 +26,7 @@ Skema dan peraturan keselamatan: `supabase/migrations/` (jalankan mengikut nombo
 
 - `PIN_PEPPER`: rahsia hash PIN. **Jangan ubah** selepas digunakan (semua PIN akan jadi salah).
 - `SETUP_CODE`: kod untuk mencipta syarikat semasa pangkalan data kosong. Diberi kepada pemilik secara berasingan; tidak disimpan dalam repo.
+- `BACKUP_KEY`: kunci jadual sandaran (salinannya dalam Vault, `hr_backup_key`). Dijana oleh `deploy.sh`.
 
 ## Bahan serahan
 
@@ -43,7 +47,8 @@ Skema dan peraturan keselamatan: `supabase/migrations/` (jalankan mengikut nombo
 ## Penyelenggaraan
 
 - **Jadual berkanun** (`lib/statutory_tables.dart`): kemas kini bila KWSP/PERKESO/LHDN keluarkan jadual baharu (PCB setiap Januari; SKBBK 1% mulai Jun 2028).
-- **Sandaran**: Supabase pelan percuma tiada sandaran automatik harian yang boleh dipulihkan sendiri; naik taraf ke Pro (sandaran harian) atau eksport berkala.
+- **Sandaran**: setiap malam 2:30 pagi (pg_cron `hr-nightly-backup`) semua jadual disalin ke `backups/YYYY-MM-DD.json.gz`; 35 hari terakhir disimpan. Pengurus: **Profil > Sandaran & eksport data** untuk muat turun sandaran, buat sandaran sekarang, atau muat turun semua data dalam Excel (Pekerja, Kehadiran, Permohonan, Gaji, Job, Roster). Gambar (selfie, resit) tidak termasuk; ia kekal dalam bucket `files`.
+- **Pulih sandaran**: `python3 supabase/restore.py <project-ref> <fail.json.gz>` (tulis ganti rekod sama id) atau tambah `--replace` (kosongkan dahulu, data jadi sama tepat dengan sandaran). Perlu `SUPABASE_ACCESS_TOKEN`. PIN tidak disandarkan: jika akaun log masuk hilang, staf cipta PIN baharu. Diuji: sandaran > kosongkan > pulih menghasilkan data yang sama (checksum setiap jadual).
 - **Ujian**: `flutter test` (logik). Ujian pelayan sebenar (projek mesti kosong):
   `SUPABASE_E2E=1 SETUP_CODE=<kod> flutter test test/online/sync_e2e_test.dart`
 

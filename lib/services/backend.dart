@@ -41,6 +41,13 @@ abstract class Backend {
   Future<String> upload(String path, Uint8List bytes, {String contentType = 'image/jpeg'});
   Future<Uint8List> download(String ref);
 
+  /// Nightly backups (managers only): file names, newest first.
+  Future<List<({String name, int bytes})>> listBackups();
+  Future<Uint8List> downloadBackup(String name);
+
+  /// Makes a backup now; returns the file name, or throws [BackendError].
+  Future<String> runBackup();
+
   /// Calls [onChange] for every insert, update or delete the signed-in user
   /// is allowed to see. Returns a function that stops listening.
   void Function() listen(void Function(RowChange change) onChange);
@@ -193,6 +200,30 @@ class SupabaseBackend implements Backend {
 
   @override
   Future<Uint8List> download(String ref) => client.storage.from('files').download(ref.replaceFirst('sb:', ''));
+
+  @override
+  Future<List<({String name, int bytes})>> listBackups() async {
+    final files = await client.storage.from('backups').list(
+        searchOptions: const SearchOptions(limit: 100, sortBy: SortBy(column: 'name', order: 'desc')));
+    return [
+      for (final f in files)
+        if (f.name.endsWith('.json.gz')) (name: f.name, bytes: (f.metadata?['size'] as num?)?.toInt() ?? 0),
+    ];
+  }
+
+  @override
+  Future<Uint8List> downloadBackup(String name) => client.storage.from('backups').download(name);
+
+  @override
+  Future<String> runBackup() async {
+    try {
+      final r = await client.functions.invoke('backup', body: {});
+      return '${(r.data as Map)['file']}';
+    } on FunctionException catch (e) {
+      final d = e.details;
+      throw BackendError(d is Map ? '${d['error']}' : 'Sandaran gagal (${e.status})');
+    }
+  }
 
   @override
   void Function() listen(void Function(RowChange change) onChange) {

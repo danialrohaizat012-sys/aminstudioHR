@@ -8,6 +8,7 @@ import '../store.dart';
 import '../widgets/common.dart';
 import 'announcements_screen.dart';
 import 'audit_screen.dart';
+import 'backup_screen.dart';
 import 'branches_screen.dart';
 import 'jobs_screen.dart';
 import 'punch_settings_screen.dart';
@@ -77,6 +78,14 @@ class ProfileScreen extends StatelessWidget {
                 subtitle: Text('${store.audit.length} rekod tindakan pengurus'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AuditScreen())),
+              ),
+              const Divider(indent: 56),
+              ListTile(
+                leading: const Icon(Icons.cloud_download_outlined),
+                title: const Text('Sandaran & eksport data'),
+                subtitle: const Text('Excel semua data, sandaran harian'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BackupScreen())),
               ),
               const Divider(indent: 56),
               ListTile(
