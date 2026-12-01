@@ -63,8 +63,17 @@ class _PunchScreenState extends State<PunchScreen> {
   }
 
   Future<void> _selfie() async {
-    final p = await punchDevices.selfie();
-    if (p != null && mounted) setState(() => photo = p);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final p = await punchDevices.selfie();
+      if (p != null && mounted) setState(() => photo = p);
+    } catch (_) {
+      // Camera blocked or unavailable: say how to allow it on this phone.
+      messenger.showSnackBar(SnackBar(
+        duration: const Duration(seconds: 8),
+        content: Text('Kamera tidak dapat dibuka. ${cameraHelp()}'),
+      ));
+    }
   }
 
   @override

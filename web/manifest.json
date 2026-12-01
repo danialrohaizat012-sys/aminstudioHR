@@ -3,8 +3,8 @@
     "short_name": "Amin HR",
     "start_url": "/",
     "display": "standalone",
-    "background_color": "#FFCE00",
-    "theme_color": "#141414",
+    "background_color": "#F7F6F1",
+    "theme_color": "#F7F6F1",
     "description": "Amin Studio HR: kehadiran, cuti, tuntutan dan gaji.",
     "orientation": "portrait",
     "prefer_related_applications": false,
@@ -39,5 +39,8 @@
     "categories": [
         "business",
         "productivity"
+    ],
+    "display_override": [
+        "standalone"
     ]
 }

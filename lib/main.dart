@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 import 'backend_config.dart';
 import 'screens/login_screen.dart';
 import 'services/backend.dart';
+import 'services/platform/back_button.dart';
 import 'screens/shell.dart';
 import 'store.dart';
 import 'theme.dart';
@@ -27,8 +28,9 @@ Future<void> main() async {
 }
 
 class PejabatHrApp extends StatelessWidget {
-  const PejabatHrApp({super.key, required this.store});
+  PejabatHrApp({super.key, required this.store});
   final HrStore store;
+  final NavigatorObserver _back = backButtonObserver();
 
   @override
   Widget build(BuildContext context) {
@@ -44,6 +46,7 @@ class PejabatHrApp extends StatelessWidget {
             _ => ThemeMode.system,
           },
           debugShowCheckedModeBanner: false,
+          navigatorObservers: [_back],
           theme: buildTheme(Brightness.light),
           darkTheme: buildTheme(Brightness.dark),
           home: const _Root(),

@@ -40,20 +40,38 @@ abstract class PunchDevices {
 
 PunchDevices punchDevices = DevicePunchDevices();
 
+/// How to switch location back on, in the words of the phone in hand.
+String locationHelp() => switch (defaultTargetPlatform) {
+      TargetPlatform.iOS =>
+        'iPhone: buka Tetapan > Privasi & Keselamatan > Perkhidmatan Lokasi, hidupkan, kemudian pilih Laman Web Safari > '
+            '"Semasa Menggunakan App". Tutup app ini sepenuhnya dan buka semula.',
+      TargetPlatform.android =>
+        'Android: tarik ke bawah dari atas skrin dan hidupkan Lokasi. Jika masih disekat: Tetapan > Apl > Chrome > '
+            'Kebenaran > Lokasi > Benarkan (atau tekan ikon di sebelah alamat laman > Kebenaran > Lokasi).',
+      _ => 'Benarkan lokasi untuk laman ini dalam tetapan pelayar, kemudian cuba lagi.',
+    };
+
+/// How to allow the camera, for the selfie.
+String cameraHelp() => switch (defaultTargetPlatform) {
+      TargetPlatform.iOS => 'iPhone: Tetapan > Safari > Kamera > Tanya atau Benarkan. Tutup app ini dan buka semula.',
+      TargetPlatform.android => 'Android: Tetapan > Apl > Chrome > Kebenaran > Kamera > Benarkan.',
+      _ => 'Benarkan kamera untuk laman ini dalam tetapan pelayar.',
+    };
+
 class DevicePunchDevices implements PunchDevices {
   @override
   Future<LocationFix> locate() async {
     try {
       if (!await Geolocator.isLocationServiceEnabled()) {
-        return const LocationFix(error: 'Lokasi (GPS) telefon dimatikan. Hidupkan dan cuba lagi.');
+        return LocationFix(error: 'Lokasi (GPS) telefon dimatikan. ${locationHelp()}');
       }
       var perm = await Geolocator.checkPermission();
       if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
       if (perm == LocationPermission.denied) {
-        return const LocationFix(error: 'Kebenaran lokasi ditolak. Benarkan lokasi untuk punch.');
+        return LocationFix(error: 'Kebenaran lokasi ditolak. ${locationHelp()}');
       }
       if (perm == LocationPermission.deniedForever) {
-        return const LocationFix(error: 'Kebenaran lokasi disekat. Buka tetapan telefon dan benarkan lokasi untuk app ini.');
+        return LocationFix(error: 'Kebenaran lokasi disekat. ${locationHelp()}');
       }
       final p = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
@@ -71,7 +89,7 @@ class DevicePunchDevices implements PunchDevices {
     } on TimeoutException {
       return const LocationFix(error: 'Lokasi mengambil masa terlalu lama. Cuba di kawasan terbuka.');
     } catch (_) {
-      return const LocationFix(error: 'Lokasi tidak dapat dibaca pada peranti ini.');
+      return LocationFix(error: 'Lokasi tidak dapat dibaca. ${locationHelp()}');
     }
   }
 
